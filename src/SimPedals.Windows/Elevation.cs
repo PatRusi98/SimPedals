@@ -13,15 +13,21 @@ public static class Elevation
     /// UAC prompt. Other start failures (e.g. file not found) throw <see cref="Win32Exception"/>. The start (which
     /// blocks while the UAC prompt is shown) runs on the thread pool, so the calling (UI) thread is never blocked.
     /// </summary>
-    public static Task<int?> RunElevatedAsync(string exe, string args) => RunElevatedAsync(exe, args, Process.Start);
+    public static Task<int?> RunElevatedAsync(string exe, string args) =>
+        RunElevatedAsync(exe, args, Process.Start, ProcessWindowStyle.Hidden);
 
-    internal static async Task<int?> RunElevatedAsync(string exe, string args, Func<ProcessStartInfo, Process?> start)
+    /// <summary>Same as <see cref="RunElevatedAsync(string, string)"/> but with an explicit window style (e.g. Normal for installer wizards).</summary>
+    public static Task<int?> RunElevatedAsync(string exe, string args, ProcessWindowStyle windowStyle) =>
+        RunElevatedAsync(exe, args, Process.Start, windowStyle);
+
+    internal static async Task<int?> RunElevatedAsync(string exe, string args, Func<ProcessStartInfo, Process?> start,
+        ProcessWindowStyle windowStyle = ProcessWindowStyle.Hidden)
     {
         ArgumentException.ThrowIfNullOrEmpty(exe);
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(start);
 
-        var info = CreateStartInfo(exe, args);
+        var info = CreateStartInfo(exe, args, windowStyle);
         Process? process;
         try
         {
@@ -40,10 +46,11 @@ public static class Elevation
         }
     }
 
-    internal static ProcessStartInfo CreateStartInfo(string exe, string args) => new(exe, args)
+    internal static ProcessStartInfo CreateStartInfo(
+        string exe, string args, ProcessWindowStyle windowStyle = ProcessWindowStyle.Hidden) => new(exe, args)
     {
         UseShellExecute = true, // required for the "runas" verb
         Verb = "runas",
-        WindowStyle = ProcessWindowStyle.Hidden,
+        WindowStyle = windowStyle,
     };
 }

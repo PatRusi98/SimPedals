@@ -17,6 +17,28 @@ public class ElevationTests
     }
 
     [Fact]
+    public void CreateStartInfo_DefaultsToHiddenWindow()
+    {
+        Assert.Equal(ProcessWindowStyle.Hidden, Elevation.CreateStartInfo("tool.exe", "").WindowStyle);
+    }
+
+    [Fact]
+    public void CreateStartInfo_HonoursTheWindowStyle()
+    {
+        Assert.Equal(ProcessWindowStyle.Normal, Elevation.CreateStartInfo("tool.exe", "", ProcessWindowStyle.Normal).WindowStyle);
+    }
+
+    [Fact]
+    public async Task RunElevatedAsync_PassesTheWindowStyleToTheStartInfo()
+    {
+        ProcessStartInfo? seen = null;
+
+        await Elevation.RunElevatedAsync("tool.exe", "", info => { seen = info; return StartExit(0); }, ProcessWindowStyle.Normal);
+
+        Assert.Equal(ProcessWindowStyle.Normal, seen!.WindowStyle);
+    }
+
+    [Fact]
     public async Task RunElevatedAsync_EmptyExe_Throws()
     {
         await Assert.ThrowsAsync<ArgumentException>(() => Elevation.RunElevatedAsync("", ""));

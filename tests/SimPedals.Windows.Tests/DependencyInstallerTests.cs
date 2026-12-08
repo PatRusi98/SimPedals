@@ -47,7 +47,7 @@ public class DependencyInstallerTests : IDisposable
         var outcome = await installer.InstallAsync(Pin(Payload), null, TestContext.Current.CancellationToken);
 
         Assert.Equal(InstallOutcome.Installed, outcome);
-        Assert.Equal("setup.exe", Path.GetFileName(path));
+        Assert.Equal("TestSetup.exe", Path.GetFileName(path));
         Assert.Equal(Payload, content);
         Assert.False(File.Exists(path));
         Assert.False(Directory.Exists(Path.GetDirectoryName(path)));
@@ -129,6 +129,57 @@ public class DependencyInstallerTests : IDisposable
 
         Assert.Equal(InstallOutcome.DownloadFailed, outcome);
         Assert.Equal(0, h.Requests);
+    }
+
+    [Fact]
+    public async Task File_name_is_fixed_and_independent_of_the_url()
+    {
+        var h = new FakeHandler(_ => Ok(Payload));
+        string? path = null;
+        var installer = Create(h, p => { path = p; return Task.FromResult<int?>(0); });
+
+        await installer.InstallAsync(Pin(Payload, url: "https://example.test/a/..%5C..%5Cevil:name.exe?x=1"), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("TestSetup.exe", Path.GetFileName(path));
+        Assert.StartsWith(_dir, path);
+    }
+
+    [Fact]
+    public async Task Relative_url_is_DownloadFailed_without_throwing()
+    {
+        var h = new FakeHandler(_ => Ok(Payload));
+        var installer = Create(h, _ => Task.FromResult<int?>(0));
+        var relative = Pin(Payload) with { Url = new Uri("/relative/setup.exe", UriKind.Relative) };
+        var outcome = await installer.InstallAsync(relative, null, TestContext.Current.CancellationToken);
+        Assert.Equal(InstallOutcome.DownloadFailed, outcome);
+        Assert.Equal(0, h.Requests);
+    }
+
+    [Fact]
+    public async Task Http_timeout_without_cancellation_is_DownloadFailed()
+    {
+        var h = new FakeHandler(_ => throw new TaskCanceledException("timeout"));
+        var installer = Create(h, _ => Task.FromResult<int?>(0));
+        Assert.Equal(InstallOutcome.DownloadFailed, await installer.InstallAsync(Pin(Payload), null, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Verified_file_is_locked_against_write_and_delete_while_the_runner_runs()
+    {
+        var h = new FakeHandler(_ => Ok(Payload));
+        var checks = 0;
+        var installer = Create(h, p =>
+        {
+            Assert.Throws<IOException>(() => File.OpenWrite(p).Dispose());
+            Assert.Throws<IOException>(() => File.Delete(p));
+            Assert.Equal(Payload, File.ReadAllBytes(p));
+            checks++;
+            return Task.FromResult<int?>(0);
+        });
+
+        Assert.Equal(InstallOutcome.Installed, await installer.InstallAsync(Pin(Payload), null, TestContext.Current.CancellationToken));
+        Assert.Equal(1, checks);
+        Assert.False(AnyFiles());
     }
 
     [Fact]

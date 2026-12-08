@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 
 namespace SimPedals.Windows.Dependencies;
@@ -5,6 +6,10 @@ namespace SimPedals.Windows.Dependencies;
 public enum InstallOutcome { Installed, HashMismatch, DownloadFailed, Declined, InstallerFailed, RebootRequired, NotPinned }
 
 /// <summary>Downloads a pinned installer over HTTPS, verifies size and SHA-256, then runs it elevated with its normal UI.</summary>
+/// <remarks>
+/// The installer runs from a user-writable temp directory, so DLL side-loading by a same-user process remains a
+/// residual risk, equivalent to running it from Downloads. The exe itself is locked (no write/delete) during the run.
+/// </remarks>
 public sealed class DependencyInstaller
 {
     private const int ExitRebootRequired = 3010; // ERROR_SUCCESS_REBOOT_REQUIRED
@@ -14,7 +19,7 @@ public sealed class DependencyInstaller
     private readonly Func<string, Task<int?>> _run;
 
     public DependencyInstaller(HttpClient http, string downloadDir)
-        : this(http, downloadDir, exe => Elevation.RunElevatedAsync(exe, "")) { }
+        : this(http, downloadDir, exe => Elevation.RunElevatedAsync(exe, "", ProcessWindowStyle.Normal)) { }
 
     internal DependencyInstaller(HttpClient http, string downloadDir, Func<string, Task<int?>> run)
     {
@@ -33,55 +38,68 @@ public sealed class DependencyInstaller
         return installed is not null && installed >= p.MinimumVersion;
     }
 
-    /// <summary>Never throws except <see cref="OperationCanceledException"/> on cancellation.</summary>
+    /// <summary>Never throws except <see cref="OperationCanceledException"/> when <paramref name="ct"/> is cancelled.</summary>
     public async Task<InstallOutcome> InstallAsync(PinnedInstaller p, IProgress<double>? progress, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(p);
         if (!IsValidSha256(p.Sha256)) return InstallOutcome.NotPinned;
-        if (p.Url.Scheme != Uri.UriSchemeHttps) return InstallOutcome.DownloadFailed;
-
-        var fileName = Path.GetFileName(p.Url.LocalPath);
-        if (string.IsNullOrEmpty(fileName)) return InstallOutcome.DownloadFailed;
 
         string? tempDir = null;
         try
         {
-            tempDir = Path.Combine(_downloadDir, Path.GetRandomFileName());
-            var path = Path.Combine(tempDir, fileName);
-
+            FileStream? locked = null;
+            string path;
             try
             {
+                if (!p.Url.IsAbsoluteUri || p.Url.Scheme != Uri.UriSchemeHttps) return InstallOutcome.DownloadFailed;
+
+                tempDir = Path.Combine(_downloadDir, Path.GetRandomFileName());
+                path = Path.Combine(tempDir, p.Name + "Setup.exe"); // fixed name: the hash pins the content
                 Directory.CreateDirectory(tempDir);
                 if (!await DownloadAsync(p, path, progress, ct).ConfigureAwait(false)) return InstallOutcome.DownloadFailed;
-                if (!await VerifyAsync(p, path, ct).ConfigureAwait(false)) return InstallOutcome.HashMismatch;
+
+                // Hold this handle (readers only, no write/delete sharing) from hashing until the runner returns.
+                locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
+                if (!await VerifyAsync(p, locked, ct).ConfigureAwait(false))
+                {
+                    await locked.DisposeAsync().ConfigureAwait(false);
+                    return InstallOutcome.HashMismatch;
+                }
             }
-            catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                return InstallOutcome.DownloadFailed;
+                throw;
+            }
+            catch (Exception)
+            {
+                return InstallOutcome.DownloadFailed; // includes HttpClient timeouts (TaskCanceledException without ct)
             }
 
-            ct.ThrowIfCancellationRequested();
-            int? exit;
-            try
+            await using (locked.ConfigureAwait(false))
             {
-                exit = await _run(path).ConfigureAwait(false);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                return InstallOutcome.InstallerFailed;
-            }
+                ct.ThrowIfCancellationRequested();
+                int? exit;
+                try
+                {
+                    exit = await _run(path).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    return InstallOutcome.InstallerFailed;
+                }
 
-            return exit switch
-            {
-                null => InstallOutcome.Declined,
-                0 => InstallOutcome.Installed,
-                ExitRebootRequired => InstallOutcome.RebootRequired,
-                _ => InstallOutcome.InstallerFailed,
-            };
+                return exit switch
+                {
+                    null => InstallOutcome.Declined,
+                    0 => InstallOutcome.Installed,
+                    ExitRebootRequired => InstallOutcome.RebootRequired,
+                    _ => InstallOutcome.InstallerFailed,
+                };
+            }
         }
         finally
         {
-            if (tempDir is not null) TryDelete(tempDir);
+            if (tempDir is not null) TryDelete(tempDir); // runs after the locked handle is disposed
         }
     }
 
@@ -107,9 +125,8 @@ public sealed class DependencyInstaller
         return true;
     }
 
-    private static async Task<bool> VerifyAsync(PinnedInstaller p, string path, CancellationToken ct)
+    private static async Task<bool> VerifyAsync(PinnedInstaller p, FileStream file, CancellationToken ct)
     {
-        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
         if (file.Length != p.ExpectedSize) return false;
         var hash = Convert.ToHexString(await SHA256.HashDataAsync(file, ct).ConfigureAwait(false));
         return string.Equals(hash, p.Sha256, StringComparison.OrdinalIgnoreCase);
@@ -120,6 +137,6 @@ public sealed class DependencyInstaller
     private static void TryDelete(string dir)
     {
         try { Directory.Delete(dir, true); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        catch (Exception) { /* best effort */ }
     }
 }
