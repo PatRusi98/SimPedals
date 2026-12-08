@@ -1,4 +1,4 @@
-﻿name: Release
+name: Release
 
 on:
   push:
@@ -20,10 +20,8 @@ jobs:
         run: dotnet test --solution SimPedals.slnx -c Release
 
       - name: Publish
-        run: >
-          dotnet publish src/SimPedals.App -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true -o publish
+        shell: pwsh
+        run: dotnet publish src/SimPedals.App -p:PublishProfile=win-x64 -o publish -p:Version=$('${{ github.ref_name }}'.TrimStart('v'))
 
       - name: Package
         id: package

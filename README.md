@@ -1,4 +1,4 @@
-﻿# SimPedals
+# SimPedals
 
 A portable Windows app that makes sim-racing pedals fully tunable in games. Think of it as a better DIView: it shows the raw values of every HID game controller axis live, lets you set raw min/max and a response curve per axis, lets you rename devices and axes, and tells identical DIY boards apart by the USB port they are plugged into.
 
@@ -22,8 +22,8 @@ physical pedals --HID--> SimPedals (raw min/max + response curve) --> vJoy devic
 ## Requirements
 
 - Windows 10 or 11, x64
-- [vJoy](https://github.com/jshafer817/vJoy/releases) 2.1.9 or newer
-- [HidHide](https://github.com/nefarius/HidHide/releases) 1.5 or newer
+- [vJoy](https://github.com/BrunnerInnovation/vJoy/releases/tag/v2.2.2.0) 2.1.9 or newer
+- [HidHide](https://github.com/nefarius/HidHide/releases/tag/v1.5.230.0) 1.5 or newer
 
 SimPedals itself needs no administrator rights. You can install vJoy and HidHide from the app's Devices window, or install them manually from their release pages. Windows asks for administrator permission (UAC) only when installing them, configuring vJoy, or changing which devices HidHide hides.
 
@@ -71,8 +71,10 @@ Requires the .NET 10 SDK (see `global.json`).
 ```
 dotnet build SimPedals.slnx
 dotnet test --solution SimPedals.slnx
-dotnet publish src/SimPedals.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+dotnet publish src/SimPedals.App -p:PublishProfile=win-x64
 ```
+
+The publish profile (`src/SimPedals.App/Properties/PublishProfiles/win-x64.pubxml`) produces a self-contained single-file `SimPedals.exe` in `src/SimPedals.App/bin/publish/win-x64/`.
 
 Tests that need hardware skip themselves when no devices are present.
 
