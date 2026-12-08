@@ -45,9 +45,9 @@ public sealed class DependencyInstaller
         if (!IsValidSha256(p.Sha256)) return InstallOutcome.NotPinned;
 
         string? tempDir = null;
+        FileStream? locked = null;
         try
         {
-            FileStream? locked = null;
             string path;
             try
             {
@@ -60,11 +60,7 @@ public sealed class DependencyInstaller
 
                 // Hold this handle (readers only, no write/delete sharing) from hashing until the runner returns.
                 locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-                if (!await VerifyAsync(p, locked, ct).ConfigureAwait(false))
-                {
-                    await locked.DisposeAsync().ConfigureAwait(false);
-                    return InstallOutcome.HashMismatch;
-                }
+                if (!await VerifyAsync(p, locked, ct).ConfigureAwait(false)) return InstallOutcome.HashMismatch;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -75,31 +71,29 @@ public sealed class DependencyInstaller
                 return InstallOutcome.DownloadFailed; // includes HttpClient timeouts (TaskCanceledException without ct)
             }
 
-            await using (locked.ConfigureAwait(false))
+            ct.ThrowIfCancellationRequested();
+            int? exit;
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                int? exit;
-                try
-                {
-                    exit = await _run(path).ConfigureAwait(false);
-                }
-                catch (Exception e) when (e is not OperationCanceledException)
-                {
-                    return InstallOutcome.InstallerFailed;
-                }
-
-                return exit switch
-                {
-                    null => InstallOutcome.Declined,
-                    0 => InstallOutcome.Installed,
-                    ExitRebootRequired => InstallOutcome.RebootRequired,
-                    _ => InstallOutcome.InstallerFailed,
-                };
+                exit = await _run(path).ConfigureAwait(false);
             }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                return InstallOutcome.InstallerFailed;
+            }
+
+            return exit switch
+            {
+                null => InstallOutcome.Declined,
+                0 => InstallOutcome.Installed,
+                ExitRebootRequired => InstallOutcome.RebootRequired,
+                _ => InstallOutcome.InstallerFailed,
+            };
         }
         finally
         {
-            if (tempDir is not null) TryDelete(tempDir); // runs after the locked handle is disposed
+            if (locked is not null) await locked.DisposeAsync().ConfigureAwait(false); // on every path, before cleanup
+            if (tempDir is not null) TryDelete(tempDir);
         }
     }
 
@@ -125,8 +119,12 @@ public sealed class DependencyInstaller
         return true;
     }
 
-    private static async Task<bool> VerifyAsync(PinnedInstaller p, FileStream file, CancellationToken ct)
+    /// <summary>Test seam: runs at the start of verification.</summary>
+    internal Func<FileStream, CancellationToken, Task>? BeforeVerify { get; set; }
+
+    private async Task<bool> VerifyAsync(PinnedInstaller p, FileStream file, CancellationToken ct)
     {
+        if (BeforeVerify is not null) await BeforeVerify(file, ct).ConfigureAwait(false);
         if (file.Length != p.ExpectedSize) return false;
         var hash = Convert.ToHexString(await SHA256.HashDataAsync(file, ct).ConfigureAwait(false));
         return string.Equals(hash, p.Sha256, StringComparison.OrdinalIgnoreCase);

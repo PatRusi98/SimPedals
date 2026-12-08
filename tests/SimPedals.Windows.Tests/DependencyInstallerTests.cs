@@ -183,6 +183,49 @@ public class DependencyInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task Cancellation_during_hashing_propagates_and_removes_the_directory()
+    {
+        var h = new FakeHandler(_ => Ok(Payload));
+        var ran = false;
+        var installer = Create(h, _ => { ran = true; return Task.FromResult<int?>(0); });
+        using var cts = new CancellationTokenSource();
+        installer.BeforeVerify = async (_, _) => await cts.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => installer.InstallAsync(Pin(Payload), null, cts.Token));
+
+        Assert.False(ran);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_dir));
+    }
+
+    [Fact]
+    public async Task Cancellation_while_hashing_with_a_real_cancelled_token_removes_the_directory()
+    {
+        var h = new FakeHandler(_ => Ok(Payload));
+        var installer = Create(h, _ => Task.FromResult<int?>(0));
+        using var cts = new CancellationTokenSource();
+        installer.BeforeVerify = (_, ct) => { cts.Cancel(); ct.ThrowIfCancellationRequested(); return Task.CompletedTask; };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => installer.InstallAsync(Pin(Payload), null, cts.Token));
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_dir));
+    }
+
+    [Fact]
+    public async Task IOException_during_verify_is_DownloadFailed_and_removes_the_directory()
+    {
+        var h = new FakeHandler(_ => Ok(Payload));
+        var ran = false;
+        var installer = Create(h, _ => { ran = true; return Task.FromResult<int?>(0); });
+        installer.BeforeVerify = (_, _) => throw new IOException("disk error");
+
+        var outcome = await installer.InstallAsync(Pin(Payload), null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(InstallOutcome.DownloadFailed, outcome);
+        Assert.False(ran);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_dir));
+    }
+
+    [Fact]
     public async Task Http_error_status_is_DownloadFailed()
     {
         var h = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
