@@ -75,16 +75,25 @@ public sealed class ResponseCurve
 
     /// <summary>
     /// Returns a copy with the point at <paramref name="index"/> moved. Endpoints keep their X (only Y moves);
-    /// interior points cannot come closer than 0.01 to their neighbours. Out-of-range index returns this curve.
+    /// interior points cannot come closer than 0.01 to their neighbours, and Y is clamped between the neighbours' Y values. Out-of-range index returns this curve.
     /// </summary>
     public ResponseCurve WithPointMoved(int index, CurvePoint p)
     {
         if (index < 0 || index >= _points.Length) return this;
         var copy = (CurvePoint[])_points.Clone();
-        double x = index == 0 ? 0
-                 : index == _points.Length - 1 ? 1
-                 : Math.Clamp(p.X, _points[index - 1].X + MinGap, _points[index + 1].X - MinGap);
-        copy[index] = new CurvePoint(x, p.Y);
+        double x;
+        if (index == 0) x = 0;
+        else if (index == _points.Length - 1) x = 1;
+        else
+        {
+            double lo = _points[index - 1].X + MinGap, hi = _points[index + 1].X - MinGap;
+            // Neighbours closer than 2 * MinGap (legal via Create): pin to their midpoint instead of throwing.
+            x = lo > hi ? (_points[index - 1].X + _points[index + 1].X) / 2 : Math.Clamp(p.X, lo, hi);
+        }
+        // Y stays between the neighbours so a drag never changes any other point.
+        double minY = index > 0 ? _points[index - 1].Y : 0;
+        double maxY = index < _points.Length - 1 ? _points[index + 1].Y : 1;
+        copy[index] = new CurvePoint(x, Math.Clamp(p.Y, minY, maxY));
         return Create(copy);
     }
 
@@ -141,3 +150,4 @@ public sealed class ResponseCurve
         return m;
     }
 }
+
