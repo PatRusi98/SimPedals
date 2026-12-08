@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using SimPedals.Core.Model;
 using SimPedals.Core.Processing;
 using SimPedals.Core.Settings;
@@ -22,6 +23,7 @@ public sealed class OutputEngine : IDisposable
     private readonly HashSet<uint> _acquired = [];
     private readonly HashSet<string> _disconnected = new(StringComparer.Ordinal);
     private Snapshot _config = Snapshot.Empty;
+    private IReadOnlyDictionary<VJoyTarget, double> _safeValues = FrozenDictionary<VJoyTarget, double>.Empty;
     private bool _shutdown;
 
     public OutputEngine(IHidInput input, IVJoyOutput vjoy)
@@ -40,6 +42,21 @@ public sealed class OutputEngine : IDisposable
     public event Action<Exception>? Error;
 
     /// <summary>
+    /// Raised after an <see cref="Apply"/> that changed the configuration (not when it was ignored because vJoy is
+    /// unavailable or after <see cref="Shutdown"/>). Raised outside the engine's lock on the calling thread, after any
+    /// <see cref="Error"/> of that call; <see cref="CurrentSafeValues"/> already holds the new values.
+    /// Exceptions thrown by handlers are ignored. Used to persist the safe values for the vJoy watchdog.
+    /// </summary>
+    public event Action? Applied;
+
+    /// <summary>
+    /// Safe value of every vJoy target that is currently fed (from the latest applied configuration; targets on
+    /// devices that could not be acquired are left out). Empty before the first Apply and after <see cref="Shutdown"/>.
+    /// An immutable snapshot; safe to read from any thread.
+    /// </summary>
+    public IReadOnlyDictionary<VJoyTarget, double> CurrentSafeValues => Volatile.Read(ref _safeValues);
+
+    /// <summary>
     /// Makes <paramref name="profile"/> the configuration that games receive. Acquires every referenced vJoy
     /// device; targets that are no longer fed get their old safe value once and devices that are no longer
     /// referenced are relinquished. Every fed axis is then written from the latest raw value
@@ -51,13 +68,19 @@ public sealed class OutputEngine : IDisposable
         ArgumentNullException.ThrowIfNull(profile);
 
         List<Exception>? errors = null;
+        bool applied = false;
         lock (_gate)
         {
             bool available = false;
             Call(() => available = _vjoy.IsAvailable, ref errors);
-            if (!_shutdown && available) ApplyCore(Snapshot.Build(global, profile), ref errors);
+            if (!_shutdown && available)
+            {
+                ApplyCore(Snapshot.Build(global, profile), ref errors);
+                applied = true;
+            }
         }
         RaiseErrors(errors);
+        if (applied) RaiseApplied();
     }
 
     /// <summary>Output of the latest raw value with an arbitrary (e.g. unsaved) tuning; null if no value was read yet.</summary>
@@ -87,6 +110,7 @@ public sealed class OutputEngine : IDisposable
                 Call(() => _vjoy.Relinquish(deviceId), ref errors);
             }
             _acquired.Clear();
+            Volatile.Write(ref _safeValues, FrozenDictionary<VJoyTarget, double>.Empty);
             _shutdown = true; // set only after every axis and device was attempted
         }
         RaiseErrors(errors);
@@ -114,6 +138,7 @@ public sealed class OutputEngine : IDisposable
 
         var next = wanted.OnlyDevices(_acquired);
         Volatile.Write(ref _config, next);
+        Volatile.Write(ref _safeValues, next.Routes.Values.DistinctBy(r => r.Target).ToFrozenDictionary(r => r.Target, r => r.SafeValue));
 
         var stillFed = next.Routes.Values.Select(r => r.Target).ToHashSet();
         foreach (var lost in old.Routes.Values.Where(r => !stillFed.Contains(r.Target)).DistinctBy(r => r.Target))
@@ -222,6 +247,23 @@ public sealed class OutputEngine : IDisposable
             catch (Exception)
             {
                 // A faulty error handler must not break feeding or the event raiser.
+            }
+        }
+    }
+
+    /// <summary>Raises <see cref="Applied"/>; a failing handler does not stop the others or reach the caller.</summary>
+    private void RaiseApplied()
+    {
+        if (Applied is not { } handlers) return;
+        foreach (var handler in handlers.GetInvocationList().Cast<Action>())
+        {
+            try
+            {
+                handler();
+            }
+            catch (Exception)
+            {
+                // Persisting safe values is best effort; it must not break Apply.
             }
         }
     }

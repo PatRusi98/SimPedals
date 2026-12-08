@@ -414,6 +414,126 @@ public sealed class OutputEngineTests
         Assert.All(_vjoy.SetAxisCalls, c => Assert.InRange(c.Output, 0.0, 1.0));
     }
 
+    // ---- Safe-value publication (watchdog support, ruling R25) ----
+
+    [Fact]
+    public void CurrentSafeValues_IsEmptyBeforeApply()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+
+        Assert.Empty(engine.CurrentSafeValues);
+    }
+
+    [Fact]
+    public void CurrentSafeValues_ContainsSafeValueOfEveryFedTarget()
+    {
+        var curve = ResponseCurve.Create([new(0, 0.1), new(1, 1)]);
+        var engine = new OutputEngine(_input, _vjoy);
+
+        engine.Apply(
+            Global((A, true), (B, false)),
+            ProfileOf(
+                (A, Ax, new AxisTuning(0, 1000, curve), V1X),
+                (A, Ay, Range1000, V1Y),
+                (B, Ax, Range1000, V2X)));   // device not used in games → not fed
+
+        Assert.Equal(2, engine.CurrentSafeValues.Count);
+        Assert.Equal(0.1, engine.CurrentSafeValues[V1X], 12);
+        Assert.Equal(0.0, engine.CurrentSafeValues[V1Y], 12);
+    }
+
+    [Fact]
+    public void CurrentSafeValues_LeavesOutDevicesThatCouldNotBeAcquired()
+    {
+        _vjoy.FailAcquire.Add(2);
+        var engine = new OutputEngine(_input, _vjoy);
+
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X), (A, Ay, Range1000, V2X)));
+
+        Assert.Equal([V1X], engine.CurrentSafeValues.Keys);
+    }
+
+    [Fact]
+    public void CurrentSafeValues_FollowsTheLatestApply()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V2X)));
+
+        Assert.Equal([V2X], engine.CurrentSafeValues.Keys);
+    }
+
+    [Fact]
+    public void CurrentSafeValues_IsEmptyAfterShutdown()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+
+        engine.Shutdown();
+
+        Assert.Empty(engine.CurrentSafeValues);
+    }
+
+    [Fact]
+    public void Applied_IsRaisedAfterApply_WithTheNewSafeValues()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        IReadOnlyDictionary<VJoyTarget, double>? seen = null;
+        engine.Applied += () => seen = engine.CurrentSafeValues;
+
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+
+        Assert.NotNull(seen);
+        Assert.Equal([V1X], seen.Keys);
+    }
+
+    [Fact]
+    public void Applied_IsNotRaised_WhenVJoyIsUnavailableOrAfterShutdown()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        int raised = 0;
+        engine.Applied += () => raised++;
+
+        _vjoy.IsAvailable = false;
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+        _vjoy.IsAvailable = true;
+        engine.Shutdown();
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+
+        Assert.Equal(0, raised);
+        Assert.Empty(engine.CurrentSafeValues);
+    }
+
+    [Fact]
+    public void Applied_HandlerExceptions_DoNotReachTheCaller_OrOtherHandlers()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        bool secondRan = false;
+        engine.Applied += () => throw new InvalidOperationException("handler failed");
+        engine.Applied += () => secondRan = true;
+
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+
+        Assert.True(secondRan);
+    }
+
+    [Fact]
+    public void Applied_IsRaisedOutsideTheEngineLock()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        bool otherThreadGotTheLock = false;
+        engine.Applied += () =>
+        {
+            // Shutdown takes the engine lock; if Applied ran inside it, this would time out.
+            otherThreadGotTheLock = Task.Run(engine.Shutdown).Wait(TimeSpan.FromSeconds(5));
+        };
+
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+
+        Assert.True(otherThreadGotTheLock);
+    }
+
     internal static DeviceInfo Device(string key, params string[] axisKeys) =>
         new(key, $@"HID\{key}\1", 1, 1, key, null, "loc", [.. axisKeys.Select(a => new AxisInfo(a, 1, 0x30, a, 0, 1000))]);
 
