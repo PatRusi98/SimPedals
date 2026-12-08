@@ -7,6 +7,9 @@ namespace SimPedals.Windows.Hid;
 /// <summary>Device paths to disconnect and to connect in one hot-plug step.</summary>
 internal sealed record HotplugPlan(IReadOnlyList<string> Disconnect, IReadOnlyList<string> Connect);
 
+/// <summary>What consumers see of a device; a change means it is reported as disconnected and connected again.</summary>
+internal readonly record struct HotplugIdentity(string Key, string InstanceId, string ProductName);
+
 /// <summary>
 /// <see cref="IHidInput"/> over hid.dll: HID game controllers (see <see cref="HidUsages"/>) with one reader thread
 /// per device and hot-plug detection by re-enumerating every poll interval (and immediately when a read fails).
@@ -20,7 +23,13 @@ internal sealed record HotplugPlan(IReadOnlyList<string> Disconnect, IReadOnlyLi
 /// <para>A device that cannot be opened for reading (e.g. opened exclusively by another program, or hidden by
 /// HidHide) is left out of <see cref="Devices"/> and retried on every poll; this is traced once.</para>
 /// <para>Device keys come from <see cref="DeviceIdentity.AssignKeys"/> over all present controllers on every poll;
-/// a device whose key changes is reported as disconnected and connected again under the new key.</para>
+/// a device whose key (or instance id or product name) changes is reported as disconnected and connected again.
+/// Descriptions with fallback values (no product string, no location, instance id not readable) are not cached but
+/// re-read on every poll, so a corrected description replaces them. vJoy's own devices are never listed.</para>
+/// <para><b>Threading for subscribers:</b> event handlers run on the reader and hot-plug threads, and
+/// <see cref="Dispose"/> joins those threads. A handler must therefore never block waiting for the UI thread (in WPF
+/// use <c>Dispatcher.BeginInvoke</c>, never <c>Dispatcher.Invoke</c>): if the UI thread is in <see cref="Dispose"/> at
+/// that moment, both wait for each other forever.</para>
 /// </remarks>
 public sealed class HidInput : IHidInput
 {
@@ -122,18 +131,18 @@ public sealed class HidInput : IHidInput
 
     /// <summary>
     /// Decides which readers to stop and which devices to open. A reader is stopped when it failed, its device is no
-    /// longer present, or the device's key changed. A present device without a (remaining) reader is opened unless
+    /// longer present, or the device's identity (key, instance id, product name) changed. A present device without a (remaining) reader is opened unless
     /// its path is deferred (its reader failed less than a poll interval ago).
     /// </summary>
-    internal static HotplugPlan PlanHotplug(IReadOnlyDictionary<string, string> activeKeyByPath, IReadOnlySet<string> failedPaths,
-        IReadOnlyList<(string Path, string Key)> present, IReadOnlySet<string> deferredPaths)
+    internal static HotplugPlan PlanHotplug(IReadOnlyDictionary<string, HotplugIdentity> activeByPath, IReadOnlySet<string> failedPaths,
+        IReadOnlyList<(string Path, HotplugIdentity Identity)> present, IReadOnlySet<string> deferredPaths)
     {
-        var presentKeys = present.ToDictionary(p => p.Path, p => p.Key, StringComparer.OrdinalIgnoreCase);
-        var disconnect = activeKeyByPath
-            .Where(a => failedPaths.Contains(a.Key) || !presentKeys.TryGetValue(a.Key, out var key) || key != a.Value)
+        var presentByPath = present.ToDictionary(p => p.Path, p => p.Identity, StringComparer.OrdinalIgnoreCase);
+        var disconnect = activeByPath
+            .Where(a => failedPaths.Contains(a.Key) || !presentByPath.TryGetValue(a.Key, out var identity) || identity != a.Value)
             .Select(a => a.Key)
             .ToList();
-        var remaining = activeKeyByPath.Keys.Except(disconnect, StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var remaining = activeByPath.Keys.Except(disconnect, StringComparer.OrdinalIgnoreCase).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var connect = present
             .Where(p => !remaining.Contains(p.Path) && !deferredPaths.Contains(p.Path))
             .Select(p => p.Path)
@@ -170,12 +179,12 @@ public sealed class HidInput : IHidInput
     /// </summary>
     private void Poll(bool full)
     {
-        Dictionary<string, string> active;
+        Dictionary<string, HotplugIdentity> active;
         HashSet<string> failed;
         lock (_gate)
         {
             if (_disposed) return;
-            active = _readersByPath.ToDictionary(r => r.Key, r => r.Value.Key, StringComparer.OrdinalIgnoreCase);
+            active = _readersByPath.ToDictionary(r => r.Key, r => IdentityOf(r.Value.Info), StringComparer.OrdinalIgnoreCase);
             failed = _readersByPath.Where(r => r.Value.Failed).Select(r => r.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
@@ -190,7 +199,8 @@ public sealed class HidInput : IHidInput
         var keys = DeviceIdentity.AssignKeys([.. present.Select(d => d.RawId)]);
         var presentByPath = present.Select((d, i) => (Descriptor: d, Key: keys[i]))
             .ToDictionary(p => p.Descriptor.Path, StringComparer.OrdinalIgnoreCase);
-        var plan = PlanHotplug(active, failed, [.. present.Select((d, i) => (d.Path, keys[i]))], DeferredPaths(failed));
+        var plan = PlanHotplug(active, failed,
+            [.. present.Select((d, i) => (d.Path, new HotplugIdentity(keys[i], d.InstanceId, d.ProductName)))], DeferredPaths(failed));
 
         foreach (var path in plan.Disconnect) Disconnect(path);
         foreach (var path in plan.Connect)
@@ -218,12 +228,22 @@ public sealed class HidInput : IHidInput
             if (!_descriptors.TryGetValue(iface.Path, out var descriptor))
             {
                 descriptor = HidDeviceEnumerator.TryDescribe(iface, out bool queried);
-                if (queried) _descriptors[iface.Path] = descriptor; // not cached when it could not be queried: retry next poll
+                if (ShouldCache(queried, descriptor)) _descriptors[iface.Path] = descriptor;
             }
             if (descriptor is not null) present.Add(descriptor);
         }
         return [.. present.OrderBy(d => d.Path, StringComparer.OrdinalIgnoreCase)];
     }
+
+    /// <summary>
+    /// Whether a description is final: not when the device could not be queried, and not when it contains fallback
+    /// values (a wrong instance id would later be handed to HidHide). Those are described again on the next poll.
+    /// A definite "not a game controller" (null after a successful query) is cached.
+    /// </summary>
+    internal static bool ShouldCache(bool queried, HidDeviceDescriptor? descriptor) =>
+        queried && (descriptor is null || descriptor.IsComplete);
+
+    private static HotplugIdentity IdentityOf(DeviceInfo device) => new(device.Key, device.InstanceId, device.ProductName);
 
     /// <summary>Paths whose reader failed less than one poll interval ago (being failed now included).</summary>
     private HashSet<string> DeferredPaths(IEnumerable<string> failedNow)

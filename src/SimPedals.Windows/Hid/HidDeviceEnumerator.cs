@@ -14,10 +14,13 @@ namespace SimPedals.Windows.Hid;
 /// <summary>A HID device interface: its path and the device node it belongs to.</summary>
 internal readonly record struct HidInterface(string Path, uint DevInst);
 
-/// <summary>A supported HID game controller collection with at least one axis.</summary>
+/// <summary>
+/// A supported HID game controller collection with at least one axis. <c>IsComplete</c> is false when the product
+/// name, location or instance id is a fallback because the device could not tell (yet).
+/// </summary>
 internal sealed record HidDeviceDescriptor(
     string Path, string InstanceId, ushort VendorId, ushort ProductId, string ProductName, string? SerialNumber,
-    string LocationPath, ushort InputReportLength, IReadOnlyList<HidAxis> Axes)
+    string LocationPath, ushort InputReportLength, IReadOnlyList<HidAxis> Axes, bool IsComplete)
 {
     public RawDeviceId RawId => new(VendorId, ProductId, SerialNumber, LocationPath);
 
@@ -30,6 +33,19 @@ internal static class HidDeviceEnumerator
 {
     private const int MaxDeviceIdLength = 200; // MAX_DEVICE_ID_LEN
     private const int MaxHidStringBytes = 4093; // documented limit for HidD_Get*String buffers
+    private const ushort VJoyVendorId = 0x1234;
+    private const ushort VJoyProductId = 0xBEAD;
+
+    /// <summary>
+    /// Devices never offered as input: vJoy's own virtual joysticks (VID 0x1234, PID 0xBEAD), which carry SimPedals'
+    /// output; reading them would let users map the output back into itself.
+    /// </summary>
+    internal static bool IsExcludedDevice(ushort vendorId, ushort productId) =>
+        vendorId == VJoyVendorId && productId == VJoyProductId;
+
+    /// <summary>True when nothing in a description is a fallback (see <see cref="HidDeviceDescriptor.IsComplete"/>).</summary>
+    internal static bool IsComplete(bool productStringRead, string locationPath, bool instanceIdRead) =>
+        productStringRead && locationPath.Length > 0 && instanceIdRead;
 
     /// <summary>All supported, describable HID game controllers currently present.</summary>
     internal static IReadOnlyList<HidDeviceDescriptor> Enumerate() =>
@@ -89,13 +105,16 @@ internal static class HidDeviceEnumerator
         }
         if (!PInvoke.HidD_GetAttributes(handle, out var attributes)) return null;
         queried = true;
+        if (IsExcludedDevice(attributes.VendorID, attributes.ProductID)) return null;
 
-        var productName = ReadHidString(handle, product: true)
-            ?? $"HID device VID_{attributes.VendorID:X4}&PID_{attributes.ProductID:X4}";
+        var productString = ReadHidString(handle, product: true);
         var serial = ReadHidString(handle, product: false);
-        var instanceId = GetDeviceId(iface.DevInst) ?? iface.Path;
-        return new HidDeviceDescriptor(iface.Path, instanceId, attributes.VendorID, attributes.ProductID, productName,
-            serial, GetParentLocation(iface.DevInst), caps.InputReportByteLength, axes);
+        var deviceId = GetDeviceId(iface.DevInst);
+        var location = GetParentLocation(iface.DevInst);
+        return new HidDeviceDescriptor(iface.Path, deviceId ?? iface.Path, attributes.VendorID, attributes.ProductID,
+            productString ?? $"HID device VID_{attributes.VendorID:X4}&PID_{attributes.ProductID:X4}",
+            serial, location, caps.InputReportByteLength, axes,
+            IsComplete(productString is not null, location, deviceId is not null));
     }
 
     /// <summary>The axes of the HID collection at <paramref name="devicePath"/>, or null if it cannot be queried.</summary>

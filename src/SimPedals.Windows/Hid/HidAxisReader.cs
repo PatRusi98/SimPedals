@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -17,6 +18,11 @@ internal sealed unsafe class HidAxisReader : IDisposable
 {
     private const uint IoctlHidGetInputReport = 0x000B01A2; // HID_OUT_CTL_CODE(104)
     private const long NoValue = long.MinValue;
+    private static readonly TimeSpan InitialReportTimeout = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan CancelTimeout = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>Events of abandoned I/O requests, kept open on purpose (see <see cref="TryReadInitialReport"/>).</summary>
+    private static readonly ConcurrentBag<ManualResetEvent> AbandonedEvents = [];
 
     private readonly HidDeviceDescriptor _descriptor;
     private readonly SafeFileHandle _handle;
@@ -136,7 +142,7 @@ internal sealed unsafe class HidAxisReader : IDisposable
         try
         {
             overlapped->EventHandle = ioDone.SafeWaitHandle.DangerousGetHandle();
-            ReadCurrentState(overlapped, ioDone, buffer, reportLength);
+            ReadCurrentState(reportLength);
 
             while (!_stopRequested)
             {
@@ -165,27 +171,93 @@ internal sealed unsafe class HidAxisReader : IDisposable
     }
 
     /// <summary>
-    /// Asks the device for its current input reports (<c>IOCTL_HID_GET_INPUT_REPORT</c>), so values are known even if
-    /// the device only sends reports on change. Failures are ignored: not every device supports it.
+    /// Asks the device for its current input reports, so values are known even if the device only sends reports on
+    /// change. Best effort: not every device supports it. Stops at the first request that times out.
     /// </summary>
-    private void ReadCurrentState(NativeOverlapped* overlapped, ManualResetEvent ioDone, byte* buffer, int reportLength)
+    private void ReadCurrentState(int reportLength)
     {
         foreach (byte reportId in _descriptor.Axes.Select(a => a.ReportId).Distinct())
         {
-            if (_stopRequested) return;
-            new Span<byte>(buffer, reportLength).Clear();
+            if (_stopRequested || !TryReadInitialReport(reportId, reportLength)) return;
+        }
+    }
+
+    /// <summary>An answer to <c>IOCTL_HID_GET_INPUT_REPORT</c> is used only if it has the full input report length.</summary>
+    internal static bool IsCompleteReport(uint bytesTransferred, int reportLength) =>
+        reportLength > 0 && bytesTransferred == (uint)reportLength;
+
+    /// <summary>
+    /// One <c>IOCTL_HID_GET_INPUT_REPORT</c>, limited to <see cref="InitialReportTimeout"/> so that firmware which pends
+    /// or NAKs it cannot keep the reader from reaching its read loop. On timeout (or Stop) the request is cancelled and
+    /// awaited for at most <see cref="CancelTimeout"/>. If the driver does not complete the cancellation in that time,
+    /// the request's OVERLAPPED, buffer and event are deliberately leaked (a few dozen bytes once per device start):
+    /// the driver may still write to them, so freeing them could corrupt memory. Returns false when no further report
+    /// should be requested (timed out or stopping).
+    /// </summary>
+    private bool TryReadInitialReport(byte reportId, int reportLength)
+    {
+        var overlapped = (NativeOverlapped*)NativeMemory.AllocZeroed((nuint)sizeof(NativeOverlapped));
+        var buffer = (byte*)NativeMemory.AllocZeroed((nuint)reportLength);
+        var ioDone = new ManualResetEvent(false);
+        bool abandoned = false;
+        try
+        {
+            overlapped->EventHandle = ioDone.SafeWaitHandle.DangerousGetHandle();
             buffer[0] = reportId;
             bool started = PInvoke.DeviceIoControl(Handle, IoctlHidGetInputReport, buffer, (uint)reportLength,
                 buffer, (uint)reportLength, null, overlapped);
-            var outcome = Complete(started, overlapped, ioDone, out uint bytes, out _);
-            if (outcome == IoOutcome.Cancelled) return;
-            if (outcome == IoOutcome.Completed && bytes > 0) ProcessReport(buffer, bytes);
+            if (!started && Marshal.GetLastPInvokeError() != (int)WIN32_ERROR.ERROR_IO_PENDING) return true; // unsupported
+
+            int signalled = WaitHandle.WaitAny([_cancel, ioDone], InitialReportTimeout);
+            if (signalled == 1)
+            {
+                uint bytes;
+                if (PInvoke.GetOverlappedResult(Handle, overlapped, &bytes, false) && IsCompleteReport(bytes, reportLength))
+                {
+                    ProcessReport(buffer, bytes);
+                }
+                return true;
+            }
+
+            if (signalled == WaitHandle.WaitTimeout)
+            {
+                Trace.TraceInformation($"SimPedals HID: {Key} did not answer GET_INPUT_REPORT within " +
+                    $"{InitialReportTimeout.TotalMilliseconds} ms; reading reports as they arrive.");
+            }
+            PInvoke.CancelIoEx(Handle, overlapped);
+            if (ioDone.WaitOne(CancelTimeout))
+            {
+                uint ignored;
+                PInvoke.GetOverlappedResult(Handle, overlapped, &ignored, false);
+            }
+            else
+            {
+                abandoned = true;
+                Trace.TraceWarning($"SimPedals HID: {Key} ignored the cancellation of GET_INPUT_REPORT; the request is abandoned.");
+            }
+            return false;
+        }
+        finally
+        {
+            if (abandoned)
+            {
+                AbandonedEvents.Add(ioDone); // keep the event handle open; overlapped and buffer stay allocated
+            }
+            else
+            {
+                NativeMemory.Free(buffer);
+                NativeMemory.Free(overlapped);
+                ioDone.Dispose();
+            }
         }
     }
 
     private enum IoOutcome { Completed, Cancelled, Failed }
 
-    /// <summary>Waits for an overlapped operation; on <see cref="Stop"/> cancels it and waits until it is aborted.</summary>
+    /// <summary>
+    /// Waits for an overlapped <c>ReadFile</c>; on <see cref="Stop"/> cancels it and waits until it is aborted
+    /// (reads are completed by the HID class driver, which honours cancellation).
+    /// </summary>
     private IoOutcome Complete(bool started, NativeOverlapped* overlapped, ManualResetEvent ioDone, out uint bytes, out int error)
     {
         bytes = 0;

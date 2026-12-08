@@ -15,7 +15,7 @@ public class HidInputTests
     [Fact]
     public void PlanHotplug_NewDevice_IsConnected()
     {
-        var plan = HidInput.PlanHotplug(Active(), Set(), [("p1", "K1")], Set());
+        var plan = HidInput.PlanHotplug(Active(), Set(), Present(("p1", "K1")), Set());
 
         Assert.Empty(plan.Disconnect);
         Assert.Equal(["p1"], plan.Connect);
@@ -24,7 +24,7 @@ public class HidInputTests
     [Fact]
     public void PlanHotplug_UnchangedDevice_DoesNothing()
     {
-        var plan = HidInput.PlanHotplug(Active(("p1", "K1")), Set(), [("p1", "K1")], Set());
+        var plan = HidInput.PlanHotplug(Active(("p1", "K1")), Set(), Present(("p1", "K1")), Set());
 
         Assert.Empty(plan.Disconnect);
         Assert.Empty(plan.Connect);
@@ -33,7 +33,7 @@ public class HidInputTests
     [Fact]
     public void PlanHotplug_MissingDevice_IsDisconnected()
     {
-        var plan = HidInput.PlanHotplug(Active(("p1", "K1"), ("p2", "K2")), Set(), [("p2", "K2")], Set());
+        var plan = HidInput.PlanHotplug(Active(("p1", "K1"), ("p2", "K2")), Set(), Present(("p2", "K2")), Set());
 
         Assert.Equal(["p1"], plan.Disconnect);
         Assert.Empty(plan.Connect);
@@ -42,7 +42,7 @@ public class HidInputTests
     [Fact]
     public void PlanHotplug_KeyChanged_IsDisconnectedAndReconnected()
     {
-        var plan = HidInput.PlanHotplug(Active(("p1", "K1")), Set(), [("p1", "K1#2")], Set());
+        var plan = HidInput.PlanHotplug(Active(("p1", "K1")), Set(), Present(("p1", "K1#2")), Set());
 
         Assert.Equal(["p1"], plan.Disconnect);
         Assert.Equal(["p1"], plan.Connect);
@@ -51,7 +51,7 @@ public class HidInputTests
     [Fact]
     public void PlanHotplug_FailedReader_IsDisconnectedAndReopenedWhenStillPresent()
     {
-        var plan = HidInput.PlanHotplug(Active(("p1", "K1")), Set("p1"), [("p1", "K1")], Set());
+        var plan = HidInput.PlanHotplug(Active(("p1", "K1")), Set("p1"), Present(("p1", "K1")), Set());
 
         Assert.Equal(["p1"], plan.Disconnect);
         Assert.Equal(["p1"], plan.Connect);
@@ -60,11 +60,47 @@ public class HidInputTests
     [Fact]
     public void PlanHotplug_DeferredPath_IsNotConnectedYet()
     {
-        var plan = HidInput.PlanHotplug(Active(("p1", "K1")), Set("p1"), [("p1", "K1"), ("p2", "K2")], Set("p1"));
+        var plan = HidInput.PlanHotplug(Active(("p1", "K1")), Set("p1"), Present(("p1", "K1"), ("p2", "K2")), Set("p1"));
 
         Assert.Equal(["p1"], plan.Disconnect);
         Assert.Equal(["p2"], plan.Connect);
     }
+
+    [Fact]
+    public void PlanHotplug_InstanceIdChanged_IsDisconnectedAndReconnected()
+    {
+        // A first description may have fallen back (e.g. instance id = device path); a corrected one must reach consumers.
+        var active = new Dictionary<string, HotplugIdentity> { ["p1"] = new("K1", @"\\?\hid#p1", "Pedals") };
+        var plan = HidInput.PlanHotplug(active, Set(), [("p1", new HotplugIdentity("K1", @"HID\VID_0EB7&PID_6205\1", "Pedals"))], Set());
+
+        Assert.Equal(["p1"], plan.Disconnect);
+        Assert.Equal(["p1"], plan.Connect);
+    }
+
+    [Fact]
+    public void PlanHotplug_ProductNameChanged_IsDisconnectedAndReconnected()
+    {
+        var active = new Dictionary<string, HotplugIdentity> { ["p1"] = new("K1", "I1", "HID device VID_0EB7&PID_6205") };
+        var plan = HidInput.PlanHotplug(active, Set(), [("p1", new HotplugIdentity("K1", "I1", "FANATEC CSL Pedals LCK"))], Set());
+
+        Assert.Equal(["p1"], plan.Disconnect);
+        Assert.Equal(["p1"], plan.Connect);
+    }
+
+    // ---- Descriptor cache (no hardware) ----
+
+    [Fact]
+    public void ShouldCache_TransientFailure_IsNotCached() => Assert.False(HidInput.ShouldCache(queried: false, null));
+
+    [Fact]
+    public void ShouldCache_NotAGameController_IsCached() => Assert.True(HidInput.ShouldCache(queried: true, null));
+
+    [Fact]
+    public void ShouldCache_CompleteDescriptor_IsCached() => Assert.True(HidInput.ShouldCache(queried: true, Descriptor(isComplete: true)));
+
+    [Fact]
+    public void ShouldCache_DescriptorWithFallbacks_IsNotCached() =>
+        Assert.False(HidInput.ShouldCache(queried: true, Descriptor(isComplete: false)));
 
     // ---- Lifecycle (no hardware needed) ----
 
@@ -108,6 +144,7 @@ public class HidInputTests
         Assert.False(string.IsNullOrWhiteSpace(device.LocationPath));
         Assert.False(string.IsNullOrWhiteSpace(device.ProductName));
         Assert.NotNull(input.GetDevicePath(device.Key));
+        Assert.DoesNotContain(input.Devices, d => d.VendorId == 0x1234 && d.ProductId == 0xBEAD); // never vJoy itself
     }
 
     [Fact]
@@ -236,8 +273,16 @@ public class HidInputTests
         $"connected: {d.Key}\n  product: {d.ProductName}\n  instance: {d.InstanceId}\n  location: {d.LocationPath}\n  path: {input.GetDevicePath(d.Key)}\n" +
         string.Join("\n", d.Axes.Select(a => $"  axis {a.Key} {a.DefaultName}: {a.LogicalMin}..{a.LogicalMax}"));
 
-    private static Dictionary<string, string> Active(params (string Path, string Key)[] active) =>
-        active.ToDictionary(a => a.Path, a => a.Key);
+    private static Dictionary<string, HotplugIdentity> Active(params (string Path, string Key)[] active) =>
+        active.ToDictionary(a => a.Path, a => Identity(a.Key));
+
+    private static List<(string Path, HotplugIdentity Identity)> Present(params (string Path, string Key)[] present) =>
+        [.. present.Select(p => (p.Path, Identity(p.Key)))];
+
+    private static HotplugIdentity Identity(string key) => new(key, "instance-" + key, "Pedals");
+
+    private static HidDeviceDescriptor Descriptor(bool isComplete) =>
+        new("p1", @"HID\VID_0EB7&PID_6205\1", 0x0EB7, 0x6205, "Pedals", null, "loc", 8, [], isComplete);
 
     private static HashSet<string> Set(params string[] paths) => [.. paths];
 }
