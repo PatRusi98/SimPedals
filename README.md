@@ -48,7 +48,13 @@ Settings are JSON files in a `Settings` folder next to `SimPedals.exe`. If that 
 ## Safety
 
 - When SimPedals exits, crashes, or a device is unplugged, the affected vJoy outputs are set to a safe value (the output for a fully released pedal), so a game never keeps seeing a pedal stuck at 100 %.
-- A small watchdog process resets vJoy if SimPedals is killed without a chance to clean up.
+- A small watchdog process resets vJoy if SimPedals is killed without a chance to clean up. It runs on its own (not as a child of SimPedals), so ending SimPedals in Task Manager, also with "End process tree", does not end it. If you end the watchdog process itself, or SimPedals is killed before it could start the watchdog, this reset does not happen.
+
+## Updating
+
+Replace `SimPedals.exe` with the new version in the same folder and keep the `Settings` folder; your devices, profiles and hidden devices stay as they are.
+
+HidHide only lets programs on its allow-list see hidden devices, and it lists SimPedals by the full path of `SimPedals.exe`. If you move SimPedals to another folder (or rename the exe), open it and press **Save** once: when devices are hidden and the exe path changed, Save registers the new path with HidHide (one administrator prompt). If you decline that prompt, SimPedals asks again on the first Save after its next start. Until then SimPedals cannot read your hidden pedals.
 
 ## Unhiding devices without SimPedals
 
