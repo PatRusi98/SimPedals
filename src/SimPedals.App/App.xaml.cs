@@ -152,11 +152,15 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        StopOutput();
-        _engine?.Dispose();
-        _input?.Dispose();
-        _tray?.Dispose();
-        base.OnExit(e);
+        try
+        {
+            // Every step runs even if an earlier one throws, so the tray icon is always removed.
+            ExitCleanup.RunAll(StopOutput, () => _engine?.Dispose(), () => _input?.Dispose(), () => _tray?.Dispose());
+        }
+        finally
+        {
+            base.OnExit(e);
+        }
     }
 
     /// <summary>Safe values to every fed axis and relinquish (once); marks a clean shutdown only if that raised no error.</summary>
