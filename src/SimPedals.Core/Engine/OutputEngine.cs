@@ -83,13 +83,6 @@ public sealed class OutputEngine : IDisposable
         if (applied) RaiseApplied();
     }
 
-    /// <summary>Output of the latest raw value with an arbitrary (e.g. unsaved) tuning; null if no value was read yet.</summary>
-    public double? PreviewOutput(string deviceKey, string axisKey, AxisTuning tuning)
-    {
-        ArgumentNullException.ThrowIfNull(tuning);
-        return _input.GetRaw(deviceKey, axisKey) is { } raw ? AxisTransform.Apply(raw, tuning) : null;
-    }
-
     /// <summary>
     /// Sets every fed axis to its safe value and relinquishes all devices, continuing past failed calls.
     /// Idempotent; later samples and Apply calls are ignored.

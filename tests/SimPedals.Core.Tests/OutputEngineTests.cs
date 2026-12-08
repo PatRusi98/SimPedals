@@ -138,19 +138,6 @@ public sealed class OutputEngineTests
     }
 
     [Fact]
-    public void PreviewOutput_UsesGivenTuning_NotSaved()
-    {
-        var engine = new OutputEngine(_input, _vjoy);
-        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
-        _input.RaiseSample(A, Ax, 500);
-        _vjoy.Clear();
-
-        Assert.Equal(0.25, engine.PreviewOutput(A, Ax, new AxisTuning(0, 2000, ResponseCurve.Linear)));
-        Assert.Null(engine.PreviewOutput(A, Ay, Range1000));
-        Assert.Empty(_vjoy.SetAxisCalls);
-    }
-
-    [Fact]
     public void Apply_AcquiresReferencedDevices()
     {
         var engine = new OutputEngine(_input, _vjoy);
