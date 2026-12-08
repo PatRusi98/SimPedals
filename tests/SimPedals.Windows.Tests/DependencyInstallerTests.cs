@@ -307,6 +307,10 @@ public class DependencyInstallerTests : IDisposable
         Assert.Equal(new Version(2, 1, 9), DependencyManifest.VJoy.MinimumVersion);
         Assert.Equal(new Version(1, 5, 0), DependencyManifest.HidHide.MinimumVersion);
         Assert.All(new[] { DependencyManifest.VJoy, DependencyManifest.HidHide }, p => Assert.Equal("https", p.Url.Scheme));
+        Assert.Equal("EF569A3105CD301B89580F18F60C66B339E95296ACF2C0DFCAF4B4BBF8AB68FE", DependencyManifest.VJoy.Sha256);
+        Assert.Equal("F4BBBCB82E6258641B887C74BC81C4C5F66E4AA811808DFC304347687B7605F6", DependencyManifest.HidHide.Sha256);
+        Assert.All(new[] { DependencyManifest.VJoy, DependencyManifest.HidHide },
+            p => Assert.Matches("^[0-9A-Fa-f]{64}$", p.Sha256));
     }
 
     private sealed class SyncProgress(Action<double> a) : IProgress<double>

@@ -12,7 +12,8 @@ public static class DependencyManifest
     public static PinnedInstaller VJoy { get; } = new(
         "vJoy",
         new Uri("https://github.com/BrunnerInnovation/vJoy/releases/download/v2.2.2.0/vJoySetup_v2.2.2.0_Win10_Win11.exe"),
-        Sha256: "", // TODO(verify): fill in after downloading the pinned installer once
+        // Verified 2026-12-08: size matches, Authenticode valid (EV, signer "Brunner Elektronik AG").
+        Sha256: "EF569A3105CD301B89580F18F60C66B339E95296ACF2C0DFCAF4B4BBF8AB68FE",
         ExpectedSize: 5302312,
         MinimumVersion: new Version(2, 1, 9),
         ManualPage: "https://github.com/BrunnerInnovation/vJoy/releases/tag/v2.2.2.0");
@@ -21,7 +22,8 @@ public static class DependencyManifest
     public static PinnedInstaller HidHide { get; } = new(
         "HidHide",
         new Uri("https://github.com/nefarius/HidHide/releases/download/v1.5.230.0/HidHide_1.5.230_x64.exe"),
-        Sha256: "", // TODO(verify): fill in after downloading the pinned installer once
+        // Verified 2026-12-08: size matches, Authenticode valid (EV, signer "Nefarius Software Solutions e.U.").
+        Sha256: "F4BBBCB82E6258641B887C74BC81C4C5F66E4AA811808DFC304347687B7605F6",
         ExpectedSize: 8078016,
         MinimumVersion: new Version(1, 5, 0),
         ManualPage: "https://github.com/nefarius/HidHide/releases/tag/v1.5.230.0");
