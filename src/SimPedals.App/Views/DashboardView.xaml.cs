@@ -16,8 +16,24 @@ public partial class DashboardView : UserControl
         // ~60 Hz refresh of the bars; reads the latest raw values instead of reacting to every sample.
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += (_, _) => (DataContext as DashboardViewModel)?.Refresh();
-        Loaded += (_, _) => _timer.Start();
-        Unloaded += (_, _) => _timer.Stop();
+        IsVisibleChanged += OnVisibleChanged;
+    }
+
+    /// <summary>
+    /// Refreshes only while visible: closing the window hides it to the tray (no Unloaded), and a hidden window
+    /// must not be redrawn at 60 Hz during play.
+    /// </summary>
+    private void OnVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            (DataContext as DashboardViewModel)?.Refresh();
+            _timer.Start();
+        }
+        else
+        {
+            _timer.Stop();
+        }
     }
 
     /// <summary>Losing focus commits the inline rename (after Esc the commit is ignored: editing has already ended).</summary>

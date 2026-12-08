@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using SimPedals.App.Resources;
 using SimPedals.Core.Engine;
 using SimPedals.Core.Model;
+using SimPedals.Core.Processing;
 using SimPedals.Core.Settings;
 
 namespace SimPedals.App.ViewModels;
@@ -27,7 +28,7 @@ public sealed class AxisBarViewModel : ObservableObject
     private AxisInfo? _info;
     private AxisTuning? _tuning;
     private int? _baseline;
-    private DateTimeOffset? _lastMove;
+    private long? _lastMove; // TimeProvider timestamp
 
     internal AxisBarViewModel(DashboardViewModel owner, string deviceKey, string axisKey)
     {
@@ -138,19 +139,20 @@ public sealed class AxisBarViewModel : ObservableObject
         _customName = settings?.Name;
         Name = _customName ?? _defaultName;
         IsHidden = settings?.Hidden ?? false;
-        _tuning = entry?.Tuning ?? new AxisTuning(info.LogicalMin, info.LogicalMax, SimPedals.Core.Processing.ResponseCurve.Linear);
+        _tuning = entry?.Tuning ?? new AxisTuning(info.LogicalMin, info.LogicalMax, ResponseCurve.Linear);
         VJoyLabel = entry?.Target is { } target ? target.Axis.ToString() : Strings.NoVJoyAxis;
     }
 
-    internal void Refresh(IHidInput input, OutputEngine engine, DateTimeOffset now)
+    /// <summary>Reads the raw value once and derives percent (working tuning) and the moving state from it.</summary>
+    internal void Refresh(IHidInput input, TimeProvider time, long now)
     {
         if (_info is null || _tuning is null) return;
 
-        var preview = engine.PreviewOutput(DeviceKey, AxisKey, _tuning);
-        Percent = (preview ?? 0) * 100;
-        IsDimmed = preview is null;
+        var reading = input.GetRaw(DeviceKey, AxisKey);
+        Percent = reading is { } value ? AxisTransform.Apply(value, _tuning) * 100 : 0;
+        IsDimmed = reading is null;
 
-        if (input.GetRaw(DeviceKey, AxisKey) is { } raw)
+        if (reading is { } raw)
         {
             double range = Math.Abs((double)_info.LogicalMax - _info.LogicalMin);
             if (_baseline is not { } baseline) _baseline = raw;
@@ -160,7 +162,7 @@ public sealed class AxisBarViewModel : ObservableObject
                 _lastMove = now;
             }
         }
-        IsMoving = _lastMove is { } moved && now - moved < DashboardViewModel.MovingWindow;
+        IsMoving = _lastMove is { } moved && time.GetElapsedTime(moved, now) < DashboardViewModel.MovingWindow;
     }
 
     private void BeginRename()

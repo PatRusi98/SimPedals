@@ -17,6 +17,7 @@ public sealed class DashboardViewModelTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "SimPedalsDashTests-" + Guid.NewGuid().ToString("N"));
     private readonly ManualTimeProvider _time = new();
     private readonly FakeHidInput _input = new();
+    private IUiDispatcher _dispatcher = new InlineDispatcher();
     private OutputEngine? _engine;
 
     public void Dispose()
@@ -40,7 +41,7 @@ public sealed class DashboardViewModelTests : IDisposable
         foreach (var d in devices) _input.Connect(d);
         _engine = new OutputEngine(_input, new FakeVJoyOutput());
         var session = new ConfigurationSession(profiles, store, _engine, new FakeDeviceHider(), _input);
-        return (new DashboardViewModel(session, _input, _engine, new InlineDispatcher(), _time), session);
+        return (new DashboardViewModel(session, _input, _dispatcher, _time), session);
     }
 
     private static void SetDevice(ConfigurationSession session, string key, Func<DeviceSettings, DeviceSettings> update) =>
@@ -167,13 +168,19 @@ public sealed class DashboardViewModelTests : IDisposable
         dash.Refresh();
         var y = Bar(dash, "A", AxisY);
 
+        _time.Advance(TimeSpan.FromMilliseconds(16));
         _input.SetRaw("A", AxisY, 1300); // 0.46 % of 65535
         dash.Refresh();
         Assert.False(y.IsMoving);
 
+        _time.Advance(TimeSpan.FromMilliseconds(16));
         _input.SetRaw("A", AxisY, 1700); // 1.07 % away from the baseline of 1000
         dash.Refresh();
         Assert.True(y.IsMoving);
+
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        dash.Refresh();
+        Assert.False(y.IsMoving);
     }
 
     // ---- selection ----
@@ -366,5 +373,108 @@ public sealed class DashboardViewModelTests : IDisposable
 
         Assert.True(session.WorkingGlobal.Devices["A"].Axes[AxisX].Hidden);
         Assert.DoesNotContain(dash.Boxes.SelectMany(b => b.Axes), a => a.AxisKey == AxisX);
+    }
+
+    // ---- rebuild: instance reuse, no churn, dispatcher coalescing ----
+
+    [Fact]
+    public void InProgressEdit_SurvivesRebuildCausedByAnotherChange()
+    {
+        var (dash, session) = Create(Device("A"));
+        var x = Bar(dash, "A", AxisX);
+        var box = dash.Boxes.Single();
+        x.RenameCommand.Execute(null);
+        x.EditText = "Thro";
+        box.RenameCommand.Execute(null);
+        box.EditText = "Ped";
+
+        SetDevice(session, "A", s => s with { UseInGames = true });
+        _input.Connect(Device("B", "Second"));
+
+        Assert.Same(x, Bar(dash, "A", AxisX));
+        Assert.Same(box, dash.Boxes[0]);
+        Assert.True(x.IsEditing);
+        Assert.Equal("Thro", x.EditText);
+        Assert.True(box.IsEditing);
+        Assert.Equal("Ped", box.EditText);
+    }
+
+    [Fact]
+    public void Rebuild_ReusesBoxAndBarInstances()
+    {
+        var (dash, _) = Create(Device("A"));
+        var box = dash.Boxes.Single();
+        var bars = box.Axes.ToList();
+
+        _input.Connect(Device("B", "Second"));
+
+        Assert.Same(box, dash.Boxes[0]);
+        Assert.Equal(bars, box.Axes);
+        Assert.All(bars.Zip(box.Axes), pair => Assert.Same(pair.First, pair.Second));
+        Assert.Equal(2, dash.Boxes.Count);
+    }
+
+    [Fact]
+    public void Rebuild_WithUnchangedData_RaisesNothing()
+    {
+        var (dash, session) = Create(Device("A"));
+        var box = dash.Boxes.Single();
+        var raised = new List<string>();
+        dash.PropertyChanged += (_, e) => raised.Add("dash." + e.PropertyName);
+        dash.Boxes.CollectionChanged += (_, _) => raised.Add("boxes");
+        box.PropertyChanged += (_, e) => raised.Add("box." + e.PropertyName);
+        box.Axes.CollectionChanged += (_, _) => raised.Add("axes");
+        foreach (var bar in box.Axes) bar.PropertyChanged += (_, e) => raised.Add("bar." + e.PropertyName);
+
+        // A change that does not affect anything shown: an entry for a device that is not connected.
+        session.UpdateProfile(p => p with
+        {
+            Axes = p.Axes.SetItem(Profile.AxisKey("GONE", AxisX), new AxisProfileEntry(new AxisTuning(0, 100, ResponseCurve.Linear), null)),
+        });
+
+        Assert.Empty(raised);
+    }
+
+    [Fact]
+    public void EventsOnlyRebuildWhenTheQueueIsPumped()
+    {
+        var queue = new QueuingDispatcher();
+        _dispatcher = queue;
+        var (dash, session) = Create(Device("A"));
+        Assert.Single(dash.Boxes); // the first build is immediate
+
+        _input.Connect(Device("B", "Second"));
+        Assert.Single(dash.Boxes);
+        queue.Pump();
+        Assert.Equal(2, dash.Boxes.Count);
+
+        _input.Disconnect("B");
+        Assert.Equal(2, dash.Boxes.Count);
+        queue.Pump();
+        Assert.Single(dash.Boxes);
+
+        SetDevice(session, "A", s => s with { Name = "Renamed" });
+        Assert.Equal("Pedals", dash.Boxes[0].Title);
+        queue.Pump();
+        Assert.Equal("Renamed", dash.Boxes[0].Title);
+    }
+
+    [Fact]
+    public void BurstOfEvents_PostsOnlyOneRebuild_AndANewOneCanBePostedAfterwards()
+    {
+        var queue = new QueuingDispatcher();
+        _dispatcher = queue;
+        var (dash, session) = Create(Device("A"));
+
+        for (int i = 0; i < 10; i++) SetDevice(session, "A", s => s with { UseInGames = !s.UseInGames });
+        _input.Connect(Device("B", "Second"));
+        Assert.Equal(1, queue.Count);
+
+        queue.Pump();
+        Assert.Equal(0, queue.Count);
+        Assert.Equal(2, dash.Boxes.Count);
+
+        SetDevice(session, "A", s => s with { Name = "Again" });
+        Assert.Equal(1, queue.Count);
     }
 }

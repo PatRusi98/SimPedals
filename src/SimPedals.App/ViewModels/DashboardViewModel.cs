@@ -26,7 +26,6 @@ public sealed class DashboardViewModel : ObservableObject
     internal const double MovingThreshold = 0.01;
 
     private readonly IHidInput _input;
-    private readonly OutputEngine _engine;
     private readonly TimeProvider _time;
 
     private Dictionary<string, DeviceBoxViewModel> _boxCache = [];
@@ -34,16 +33,25 @@ public sealed class DashboardViewModel : ObservableObject
     private (string Device, string Axis)? _selectedKey;
     private AxisBarViewModel? _selectedAxis;
     private bool _isEditingEnabled = true;
+    private int _rebuildQueued;
 
-    public DashboardViewModel(ConfigurationSession session, IHidInput input, OutputEngine engine, IUiDispatcher dispatcher, TimeProvider? time = null)
+    public DashboardViewModel(ConfigurationSession session, IHidInput input, IUiDispatcher dispatcher, TimeProvider? time = null)
     {
         Session = session ?? throw new ArgumentNullException(nameof(session));
         _input = input ?? throw new ArgumentNullException(nameof(input));
-        _engine = engine ?? throw new ArgumentNullException(nameof(engine));
         ArgumentNullException.ThrowIfNull(dispatcher);
         _time = time ?? TimeProvider.System;
 
-        void Post() => dispatcher.Post(Rebuild);
+        // Events can come in bursts (and from other threads): at most one rebuild is queued at a time.
+        void Post()
+        {
+            if (Interlocked.Exchange(ref _rebuildQueued, 1) == 1) return;
+            dispatcher.Post(() =>
+            {
+                Volatile.Write(ref _rebuildQueued, 0); // events from now on need another rebuild
+                Rebuild();
+            });
+        }
         _input.DeviceConnected += _ => Post();
         _input.DeviceDisconnected += _ => Post();
         session.Changed += Post;
@@ -87,10 +95,10 @@ public sealed class DashboardViewModel : ObservableObject
     /// <summary>Re-reads every visible axis: percent (preview of the working tuning) and the moving glow.</summary>
     public void Refresh()
     {
-        var now = _time.GetUtcNow();
+        var now = _time.GetTimestamp();
         foreach (var box in Boxes)
         {
-            foreach (var axis in box.Axes) axis.Refresh(_input, _engine, now);
+            foreach (var axis in box.Axes) axis.Refresh(_input, _time, now);
         }
     }
 
@@ -157,9 +165,20 @@ public sealed class DashboardViewModel : ObservableObject
     /// <summary>Keeps the chosen axis (by key) when it still exists, else falls back to the first axis.</summary>
     private void ApplySelection()
     {
-        var all = Boxes.SelectMany(b => b.Axes).ToList();
-        var selected = (_selectedKey is { } key ? all.FirstOrDefault(a => (a.DeviceKey, a.AxisKey) == key) : null) ?? all.FirstOrDefault();
-        foreach (var axis in all) axis.IsSelected = ReferenceEquals(axis, selected);
+        AxisBarViewModel? first = null, match = null;
+        foreach (var box in Boxes)
+        {
+            foreach (var axis in box.Axes)
+            {
+                first ??= axis;
+                if (_selectedKey is { } key && axis.DeviceKey == key.Device && axis.AxisKey == key.Axis) match = axis;
+            }
+        }
+        var selected = match ?? first;
+        foreach (var box in Boxes)
+        {
+            foreach (var axis in box.Axes) axis.IsSelected = ReferenceEquals(axis, selected);
+        }
         SelectedAxis = selected;
     }
 

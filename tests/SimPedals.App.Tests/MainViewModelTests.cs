@@ -38,7 +38,7 @@ public sealed class MainViewModelTests : IDisposable
         _engine = new OutputEngine(_input, _vjoy);
         var session = new ConfigurationSession(_profiles, _store, _engine, hider ?? new FakeDeviceHider(), _input);
         var dispatcher = new InlineDispatcher();
-        var vm = new MainViewModel(session, _profiles, _dialogs, dispatcher, new DashboardViewModel(session, _input, _engine, dispatcher, _time),
+        var vm = new MainViewModel(session, _profiles, _dialogs, dispatcher, new DashboardViewModel(session, _input, dispatcher, _time),
             DependencyStatus.Installed, DependencyStatus.NotInstalled, _time);
         return (vm, session);
     }

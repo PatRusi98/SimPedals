@@ -81,7 +81,7 @@ public partial class App : System.Windows.Application
             loaded.Profiles,
             dialogs,
             dispatcher,
-            new DashboardViewModel(loaded.Session, _input, _engine, dispatcher),
+            new DashboardViewModel(loaded.Session, _input, dispatcher),
             DependencyStatuses.ForVJoy(vjoy is not null, vjoy?.IsAvailable == true, vjoy?.DriverVersion),
             DependencyStatuses.ForHidHide(hidHide is not null));
         if (loaded.Store.UsedFallback) _vm.ShowBanner(string.Format(Strings.SettingsFallbackNoticeFormat, loaded.Store.Directory));
