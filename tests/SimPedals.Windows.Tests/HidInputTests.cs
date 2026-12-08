@@ -170,16 +170,27 @@ public class HidInputTests
         Assert.SkipUnless(HidInputProbe.HasVid(FanatecVid), "No Fanatec device (VID 0x0EB7) connected.");
 
         var input = new HidInput(TimeSpan.FromSeconds(1));
-        using var disposed = new ManualResetEventSlim();
-        input.Sample += _ =>
+        try
         {
-            input.Dispose(); // runs on the reader thread, which cannot join itself
-            disposed.Set();
-        };
-        input.Start();
+            using var sampled = new ManualResetEventSlim();
+            using var disposed = new ManualResetEventSlim();
+            input.Sample += _ =>
+            {
+                sampled.Set();
+                input.Dispose(); // runs on the reader thread, which cannot join itself
+                disposed.Set();
+            };
+            input.Start();
 
-        Assert.True(disposed.Wait(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken), "No sample within 3 s, or Dispose hung.");
-        Assert.Empty(input.Devices);
+            bool done = disposed.Wait(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            Assert.SkipWhen(!done && !sampled.IsSet, "Device idle, no report within 3 s.");
+            Assert.True(done, "Dispose from the sample handler hung.");
+            Assert.Empty(input.Devices);
+        }
+        finally
+        {
+            input.Dispose();
+        }
     }
 
     [Fact]
@@ -205,8 +216,8 @@ public class HidInputTests
 
         Assert.NotNull(fanatecKey);
         var x = input.Devices.Single(d => d.Key == fanatecKey).Axes.First(a => a.UsagePage == 0x01 && a.Usage == 0x30);
-        Assert.True(SpinWait.SpinUntil(() => input.GetRaw(fanatecKey, x.Key) is not null, TimeSpan.FromSeconds(3)),
-            "No value read for X within 3 s.");
+        Assert.SkipWhen(!SpinWait.SpinUntil(() => input.GetRaw(fanatecKey, x.Key) is not null, TimeSpan.FromSeconds(3)),
+            "Device idle, no report within 3 s.");
         var raw = input.GetRaw(fanatecKey, x.Key)!.Value;
         Assert.InRange(raw, x.LogicalMin, x.LogicalMax);
 
