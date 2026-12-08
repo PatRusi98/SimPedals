@@ -1080,5 +1080,14 @@ namespace SimPedals.App.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to SimPedals – {0}.
+        /// </summary>
+        public static string TrayToolTipFormat {
+            get {
+                return ResourceManager.GetString("TrayToolTipFormat", resourceCulture);
+            }
+        }
+        
     }
 }

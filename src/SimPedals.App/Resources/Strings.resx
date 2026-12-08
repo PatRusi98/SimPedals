@@ -356,4 +356,7 @@ Details: {0}</value>
   <data name="BannerVJoyDeviceUnavailableFormat" xml:space="preserve">
     <value>vJoy device {0} is in use by another program or not configured</value>
   </data>
+  <data name="TrayToolTipFormat" xml:space="preserve">
+    <value>SimPedals – {0}</value>
+  </data>
 </root>

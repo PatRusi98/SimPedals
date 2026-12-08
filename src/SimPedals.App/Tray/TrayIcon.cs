@@ -50,10 +50,13 @@ public sealed class TrayIcon : IDisposable
         if (e.PropertyName == nameof(MainViewModel.ProfileHeader)) UpdateTooltip();
     }
 
-    private void UpdateTooltip()
+    private void UpdateTooltip() => _icon.Text = ToolTipText(_vm.ActiveProfile.DisplayName);
+
+    /// <summary>The tooltip for the active profile, cut to what <see cref="NotifyIcon.Text"/> accepts.</summary>
+    internal static string ToolTipText(string profileDisplayName)
     {
-        var text = $"{Strings.AppName} – {_vm.ActiveProfile.DisplayName}";
-        _icon.Text = text.Length <= MaxTooltipLength ? text : text[..MaxTooltipLength];
+        var text = string.Format(Strings.TrayToolTipFormat, profileDisplayName);
+        return text.Length <= MaxTooltipLength ? text : text[..MaxTooltipLength];
     }
 
     private void BuildMenu()

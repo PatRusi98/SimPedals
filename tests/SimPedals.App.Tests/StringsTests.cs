@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using SimPedals.App.Resources;
+using SimPedals.App.Tray;
 
 namespace SimPedals.App.Tests;
 
@@ -40,6 +41,14 @@ public sealed class StringsTests
             [Strings.PresetLinear, Strings.PresetProgressive, Strings.PresetDegressive, Strings.PresetSCurve]);
         Assert.Equal(["Range", "Raw now", "Raw min", "Raw max", "Output now", "Set min", "Set max"],
             [Strings.RangeTitle, Strings.RawNow, Strings.RawMin, Strings.RawMax, Strings.OutputNow, Strings.SetMin, Strings.SetMax]);
+    }
+
+    [Fact]
+    public void TrayToolTip_ShowsTheActiveProfile_WithinTheNotifyIconLimit()
+    {
+        Assert.Equal("SimPedals – {0}", Strings.TrayToolTipFormat);
+        Assert.Equal("SimPedals – Default ★", TrayIcon.ToolTipText("Default ★"));
+        Assert.Equal(127, TrayIcon.ToolTipText(new string('x', 300)).Length);
     }
 
     [Fact]
