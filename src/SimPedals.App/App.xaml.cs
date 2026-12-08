@@ -133,7 +133,7 @@ public partial class App : System.Windows.Application
         _exitPending = true;
         try
         {
-            if (_vm.IsDirty) ShowMainWindow();
+            if (_vm.IsDirty || _vm.IsBusy) ShowMainWindow(); // the busy message is a banner in the main window
             if (!await _vm.ConfirmExitAsync()) return;
         }
         finally

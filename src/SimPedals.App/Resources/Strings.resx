@@ -347,4 +347,7 @@ Details: {0}</value>
   <data name="MessageExportFailedFormat" xml:space="preserve">
     <value>The device report could not be saved: {0}</value>
   </data>
+  <data name="BannerBusy" xml:space="preserve">
+    <value>SimPedals is busy — try again when the current operation finishes.</value>
+  </data>
 </root>

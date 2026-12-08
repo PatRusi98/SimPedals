@@ -97,7 +97,10 @@ public sealed class MainViewModel : ObservableObject
         private set => SetProperty(ref _isDirty, value);
     }
 
-    /// <summary>A Save is running (it may be waiting for a UAC prompt).</summary>
+    /// <summary>
+    /// An exclusive operation is running (see <see cref="TryBeginOperation"/>): a Save, profile change, install, unhide-all
+    /// or vJoy configuration, possibly waiting for a UAC prompt.
+    /// </summary>
     public bool IsBusy
     {
         get => _isBusy;
@@ -160,6 +163,29 @@ public sealed class MainViewModel : ObservableObject
     public IAsyncRelayCommand<ProfileItemViewModel> SwitchCommand { get; }
     public IRelayCommand DismissBannerCommand { get; }
 
+    /// <summary>
+    /// The app-wide operation gate. Returns a scope that holds <see cref="IsBusy"/> until disposed, or null when another
+    /// operation is already running (the caller must then do nothing). Everything that changes the session or the
+    /// machine (Save, Discard, profile changes, Exit, install, unhide-all, configure vJoy) goes through it, so they never
+    /// overlap, whichever window started them. UI thread only.
+    /// </summary>
+    public IDisposable? TryBeginOperation()
+    {
+        if (IsBusy) return null;
+        IsBusy = true;
+        return new OperationScope(this);
+    }
+
+    private sealed class OperationScope(MainViewModel owner) : IDisposable
+    {
+        private MainViewModel? _owner = owner;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _owner, null) is { } o) o.IsBusy = false;
+        }
+    }
+
     /// <summary>Shows a non-modal message under the top bar.</summary>
     public void ShowBanner(string message) => Banner = message;
 
@@ -183,28 +209,26 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Before exiting: asks Save / Discard / Cancel when dirty. False = stay running.</summary>
     public async Task<bool> ConfirmExitAsync()
     {
-        if (IsBusy) return false;
+        using var op = TryBeginOperation();
+        if (op is null)
+        {
+            Banner = Strings.BannerBusy;
+            return false;
+        }
         return await ResolveUnsavedAsync();
     }
 
     private async Task SaveAsync()
     {
-        if (!IsBusy) await SaveCoreAsync();
+        using var op = TryBeginOperation();
+        if (op is null) return;
+        await SaveCoreAsync();
     }
 
-    /// <summary>Saves off the UI thread (Save may wait for UAC) and shows the outcome; true if saved.</summary>
+    /// <summary>Saves off the UI thread (Save may wait for UAC) and shows the outcome; true if saved. The caller holds the operation gate.</summary>
     private async Task<bool> SaveCoreAsync()
     {
-        IsBusy = true;
-        SaveResult result;
-        try
-        {
-            result = await Task.Run(_session.Save);
-        }
-        finally
-        {
-            IsBusy = false;
-        }
+        var result = await Task.Run(_session.Save);
         RefreshFromSession();
         Banner = BannerFor(result);
         return result.Saved;
@@ -242,6 +266,8 @@ public sealed class MainViewModel : ObservableObject
     private async Task SwitchAsync(ProfileItemViewModel? item)
     {
         if (!CanUse(item) || item.Id == _session.WorkingProfile.Id) return;
+        using var op = TryBeginOperation();
+        if (op is null) return;
         if (!await ResolveUnsavedAsync()) return;
         SwitchTo(item.Id);
     }
@@ -263,6 +289,8 @@ public sealed class MainViewModel : ObservableObject
     private async Task DeleteAsync(ProfileItemViewModel? item)
     {
         if (!CanUse(item) || Profiles.Count <= 1) return;
+        using var op = TryBeginOperation();
+        if (op is null) return;
         if (!_dialogs.ConfirmDelete(item.Name)) return;
 
         if (item.Id == _session.WorkingProfile.Id)
@@ -281,6 +309,8 @@ public sealed class MainViewModel : ObservableObject
     private void Rename(ProfileItemViewModel? item)
     {
         if (!CanUse(item)) return;
+        using var op = TryBeginOperation();
+        if (op is null) return;
         var name = _dialogs.PromptText(Strings.PromptRenameProfileTitle, item.Name)?.Trim();
         if (string.IsNullOrEmpty(name) || name == item.Name) return;
         TryProfileOperation(() => _profiles.Rename(item.Id, name));
@@ -289,18 +319,23 @@ public sealed class MainViewModel : ObservableObject
     private void Duplicate(ProfileItemViewModel? item)
     {
         if (!CanUse(item)) return;
+        using var op = TryBeginOperation();
+        if (op is null) return;
         TryProfileOperation(() => _profiles.Duplicate(item.Id, string.Format(Strings.DuplicateNameFormat, item.Name)));
     }
 
     private void SetDefault(ProfileItemViewModel? item)
     {
         if (!CanUse(item)) return;
+        using var op = TryBeginOperation();
+        if (op is null) return;
         TryProfileOperation(() => _profiles.SetDefault(item.Id));
     }
 
     private void NewProfile()
     {
-        if (IsBusy) return;
+        using var op = TryBeginOperation();
+        if (op is null) return;
         var name = _dialogs.PromptText(Strings.PromptNewProfileTitle, Strings.NewProfileDefaultName)?.Trim();
         if (string.IsNullOrEmpty(name)) return;
         TryProfileOperation(() => _profiles.Create(name));

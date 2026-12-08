@@ -9,7 +9,7 @@ using SimPedals.Windows.Dependencies;
 
 namespace SimPedals.App.Tests;
 
-public sealed class DevicesViewModelTests : IDisposable
+public sealed partial class DevicesViewModelTests : IDisposable
 {
     private const string AxisX = "1:48#0";
 
@@ -34,24 +34,35 @@ public sealed class DevicesViewModelTests : IDisposable
         public bool IsVJoyLive { get; set; } = true;
         public InstallOutcome Outcome { get; set; } = InstallOutcome.NotPinned;
         public Action? OnInstall { get; set; }
+        public TaskCompletionSource<InstallOutcome>? InstallGate { get; set; }
+        public Exception? InstallError { get; set; }
+        public Exception? ConfigureError { get; set; }
+        public List<int> DetectThreads { get; } = [];
         public bool ConfigureResult { get; set; } = true;
         public List<string> Installed { get; } = [];
         public int ConfigureCalls { get; private set; }
         public List<string> OpenedPages { get; } = [];
 
-        public DependencyState DetectVJoy() => VJoy;
+        public DependencyState DetectVJoy()
+        {
+            lock (DetectThreads) DetectThreads.Add(Environment.CurrentManagedThreadId);
+            return VJoy;
+        }
+
         public DependencyState DetectHidHide() => HidHide;
 
         public Task<InstallOutcome> InstallAsync(PinnedInstaller installer, IProgress<double>? progress, CancellationToken ct)
         {
             Installed.Add(installer.Name);
             OnInstall?.Invoke();
-            return Task.FromResult(Outcome);
+            if (InstallError is not null) throw InstallError;
+            return InstallGate?.Task ?? Task.FromResult(Outcome);
         }
 
         public Task<bool> ConfigureVJoyAsync()
         {
             ConfigureCalls++;
+            if (ConfigureError is not null) throw ConfigureError;
             return Task.FromResult(ConfigureResult);
         }
 
@@ -74,7 +85,9 @@ public sealed class DevicesViewModelTests : IDisposable
         var dispatcher = new InlineDispatcher();
         var main = new MainViewModel(session, profiles, _dialogs, dispatcher,
             new DashboardViewModel(session, _input, dispatcher), DependencyStatus.NotInstalled, DependencyStatus.NotInstalled);
-        return (new DevicesViewModel(session, _input, _dialogs, dispatcher, _services, main), session, main);
+        var vm = new DevicesViewModel(session, _input, _dialogs, dispatcher, _services, main);
+        vm.Initialization.GetAwaiter().GetResult(); // statuses are probed off the UI thread; wait for them
+        return (vm, session, main);
     }
 
     [Fact]

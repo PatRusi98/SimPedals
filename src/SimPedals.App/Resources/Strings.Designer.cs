@@ -1053,5 +1053,14 @@ namespace SimPedals.App.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to SimPedals is busy — try again when the current operation finishes..
+        /// </summary>
+        public static string BannerBusy {
+            get {
+                return ResourceManager.GetString("BannerBusy", resourceCulture);
+            }
+        }
+        
     }
 }

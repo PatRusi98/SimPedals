@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -36,7 +37,6 @@ public sealed class DevicesViewModel : ObservableObject, IDisposable
 
     private DependencyState _vjoy;
     private DependencyState _hidHide;
-    private bool _isWorking;
     private string? _message;
     private int _rebuildQueued;
     private bool _disposed;
@@ -59,13 +59,15 @@ public sealed class DevicesViewModel : ObservableObject, IDisposable
         UnhideAllCommand = new AsyncRelayCommand(UnhideAllAsync, CanUnhideAll);
         InstallVJoyCommand = new AsyncRelayCommand(() => InstallAsync(DependencyManifest.VJoy), () => CanInstall(DependencyManifest.VJoy, _vjoy));
         InstallHidHideCommand = new AsyncRelayCommand(() => InstallAsync(DependencyManifest.HidHide), () => CanInstall(DependencyManifest.HidHide, _hidHide));
-        ConfigureVJoyCommand = new AsyncRelayCommand(ConfigureVJoyAsync, () => !_isWorking && _vjoy.Status == DependencyStatus.Installed);
+        ConfigureVJoyCommand = new AsyncRelayCommand(ConfigureVJoyAsync, () => !_main.IsBusy && _vjoy.Status == DependencyStatus.Installed);
         OpenVJoyManualPageCommand = new RelayCommand(() => _services.OpenManualPage(DependencyManifest.VJoy.ManualPage));
         OpenHidHideManualPageCommand = new RelayCommand(() => _services.OpenManualPage(DependencyManifest.HidHide.ManualPage));
 
-        _vjoy = _services.DetectVJoy();
-        _hidHide = _services.DetectHidHide();
-        PublishStatuses();
+        // Until the first probe finishes, show what the main window already knows.
+        _vjoy = new DependencyState(main.VJoyStatus, null);
+        _hidHide = new DependencyState(main.HidHideStatus, null);
+        OnPropertyChanged(nameof(VJoyStatusText));
+        OnPropertyChanged(nameof(HidHideStatusText));
 
         Rebuild();
         _onSessionChanged = QueueRebuild;
@@ -73,13 +75,17 @@ public sealed class DevicesViewModel : ObservableObject, IDisposable
         _onDeviceDisconnected = _ => QueueRebuild();
         _onMainChanged = (_, e) =>
         {
-            if (e.PropertyName == nameof(MainViewModel.IsBusy)) NotifyEditingChanged();
+            if (e.PropertyName == nameof(MainViewModel.IsBusy)) NotifyCommands();
         };
         _session.Changed += _onSessionChanged;
         _input.DeviceConnected += _onDeviceConnected;
         _input.DeviceDisconnected += _onDeviceDisconnected;
         _main.PropertyChanged += _onMainChanged;
+        Initialization = RefreshDependenciesAsync();
     }
+
+    /// <summary>The first dependency probe (off the UI thread); completes when the status texts are up to date.</summary>
+    public Task Initialization { get; }
 
     public ObservableCollection<DeviceRowViewModel> Devices { get; } = [];
 
@@ -113,19 +119,11 @@ public sealed class DevicesViewModel : ObservableObject, IDisposable
 
     public bool HasMessage => !string.IsNullOrEmpty(_message);
 
-    /// <summary>An install, configure or unhide is running (it may be waiting for UAC).</summary>
-    public bool IsWorking
-    {
-        get => _isWorking;
-        private set
-        {
-            if (!SetProperty(ref _isWorking, value)) return;
-            NotifyCommands();
-        }
-    }
+    /// <summary>An exclusive operation (Save, install, configure, unhide, profile change) is running, in either window.</summary>
+    public bool IsWorking => _main.IsBusy;
 
-    /// <summary>Device edits are allowed: no Save, install, configure or unhide is running.</summary>
-    internal bool CanEdit => !_main.IsBusy && !_isWorking;
+    /// <summary>Device edits are allowed: no exclusive operation is running.</summary>
+    internal bool CanEdit => !_main.IsBusy;
 
     public void Dispose()
     {
@@ -202,17 +200,20 @@ public sealed class DevicesViewModel : ObservableObject, IDisposable
 
     // ---- dependencies ----
 
-    private bool CanUnhideAll() =>
-        !_isWorking && !_main.IsBusy && _hidHide.Status == DependencyStatus.Installed && !_session.SavedGlobal.HiddenByUs.IsEmpty;
+    private bool CanUnhideAll() => !_main.IsBusy && HasHiddenDevices();
 
-    private bool CanInstall(PinnedInstaller installer, DependencyState state) =>
-        !_isWorking && !_main.IsBusy && state.Status != DependencyStatus.Installed && !DependencyInstaller.IsAcceptable(state.Version, installer);
+    private bool HasHiddenDevices() => _hidHide.Status == DependencyStatus.Installed && !_session.SavedGlobal.HiddenByUs.IsEmpty;
+
+    private bool CanInstall(PinnedInstaller installer, DependencyState state) => !_main.IsBusy && NeedsInstall(installer, state);
+
+    private static bool NeedsInstall(PinnedInstaller installer, DependencyState state) =>
+        state.Status != DependencyStatus.Installed && !DependencyInstaller.IsAcceptable(state.Version, installer);
 
     private async Task UnhideAllAsync()
     {
-        if (!CanUnhideAll()) return;
-        IsWorking = true;
-        try
+        if (!HasHiddenDevices()) return;
+        using var op = _main.TryBeginOperation();
+        if (op is null) return;
         {
             HideResult result;
             string? saveError = null;
@@ -235,16 +236,13 @@ public sealed class DevicesViewModel : ObservableObject, IDisposable
                 _ => Strings.BannerHidHideNotInstalled,
             });
         }
-        finally
-        {
-            IsWorking = false;
-        }
     }
 
     private async Task InstallAsync(PinnedInstaller installer)
     {
-        if (_isWorking) return;
-        IsWorking = true;
+        if (!NeedsInstall(installer, installer == DependencyManifest.VJoy ? _vjoy : _hidHide)) return;
+        using var op = _main.TryBeginOperation();
+        if (op is null) return;
         try
         {
             bool finished = false;
@@ -260,11 +258,11 @@ public sealed class DevicesViewModel : ObservableObject, IDisposable
                     Message = Strings.MessageInstallNotPinned;
                     break;
                 case InstallOutcome.Installed:
-                    RefreshDependencies();
+                    await RefreshDependenciesAsync();
                     Notify(string.Format(Strings.MessageInstalledRestartFormat, installer.Name));
                     break;
                 case InstallOutcome.RebootRequired:
-                    RefreshDependencies();
+                    await RefreshDependenciesAsync();
                     Notify(string.Format(Strings.MessageRebootRequiredFormat, installer.Name));
                     break;
                 case InstallOutcome.Declined:
@@ -281,16 +279,18 @@ public sealed class DevicesViewModel : ObservableObject, IDisposable
                     break;
             }
         }
-        finally
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            IsWorking = false;
+            Trace.WriteLine($"SimPedals: installing {installer.Name} failed: {e}");
+            Message = string.Format(Strings.MessageInstallFailedFormat, installer.Name);
         }
     }
 
     private async Task ConfigureVJoyAsync()
     {
-        if (_isWorking || _vjoy.Status != DependencyStatus.Installed) return;
-        IsWorking = true;
+        if (_vjoy.Status != DependencyStatus.Installed) return;
+        using var op = _main.TryBeginOperation();
+        if (op is null) return;
         try
         {
             var ok = await Task.Run(_services.ConfigureVJoyAsync);
@@ -298,17 +298,29 @@ public sealed class DevicesViewModel : ObservableObject, IDisposable
                 : _services.IsVJoyLive ? Strings.MessageVJoyConfigured
                 : Strings.MessageVJoyConfiguredRestart;
         }
-        finally
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            IsWorking = false;
+            Trace.WriteLine($"SimPedals: configuring vJoy failed: {e}");
+            Message = Strings.MessageVJoyConfigureFailed;
         }
     }
 
     /// <summary>Detects both dependencies again and updates the top-bar status.</summary>
-    private void RefreshDependencies()
+    private async Task RefreshDependenciesAsync()
     {
-        _vjoy = _services.DetectVJoy();
-        _hidHide = _services.DetectHidHide();
+        // Loading vJoyInterface.dll and looking up the installations are blocking calls: keep them off the UI thread.
+        (DependencyState VJoy, DependencyState HidHide)? probed = null;
+        try
+        {
+            probed = await Task.Run(() => (_services.DetectVJoy(), _services.DetectHidHide()));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Trace.WriteLine($"SimPedals: probing vJoy / HidHide failed: {e}");
+        }
+        if (_disposed || probed is not { } state) return;
+        _vjoy = state.VJoy;
+        _hidHide = state.HidHide;
         PublishStatuses();
         NotifyCommands();
     }
