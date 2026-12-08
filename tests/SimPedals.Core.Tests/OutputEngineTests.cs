@@ -274,6 +274,114 @@ public sealed class OutputEngineTests
     }
 
     [Fact]
+    public void Shutdown_ContinuesAfterThrowingCalls_AndReportsErrors()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var errors = new List<Exception>();
+        engine.Error += errors.Add;
+        engine.Apply(Global((A, true), (B, true)), ProfileOf((A, Ax, Range1000, V1X), (A, Ay, Range1000, V1Y), (B, Ax, Range1000, V2X)));
+        _input.RaiseSample(A, Ax, 800);
+        _input.RaiseSample(A, Ay, 800);
+        _input.RaiseSample(B, Ax, 800);
+        _vjoy.Clear();
+        _vjoy.ThrowOnSetAxis.Add(V1X);
+        _vjoy.ThrowOnRelinquish.Add(1);
+
+        engine.Shutdown();
+
+        Assert.Equal(0.0, _vjoy.Last(V1Y));
+        Assert.Equal(0.0, _vjoy.Last(V2X));
+        Assert.Equal([1u, 2u], _vjoy.RelinquishCalls.Order());
+        Assert.Equal(2, errors.Count);
+    }
+
+    [Fact]
+    public void Disconnect_ContinuesAfterThrowingSetAxis()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var errors = new List<Exception>();
+        engine.Error += errors.Add;
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X), (A, Ay, Range1000, V1Y)));
+        _input.RaiseSample(A, Ay, 800);
+        _vjoy.ThrowOnSetAxis.Add(V1X);
+
+        _input.Disconnect(A);
+
+        Assert.Equal(0.0, _vjoy.Last(V1Y));
+        Assert.Single(errors);
+    }
+
+    [Fact]
+    public void Sample_ThrowingSetAxis_DoesNotPropagateToRaiser()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var errors = new List<Exception>();
+        engine.Error += errors.Add;
+        engine.Error += _ => throw new InvalidOperationException("faulty error handler");
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+        _vjoy.ThrowOnSetAxis.Add(V1X);
+
+        _input.RaiseSample(A, Ax, 500); // must not throw into the reader thread
+
+        Assert.Single(errors);
+    }
+
+    [Fact]
+    public async Task Stress_ShutdownMidStream_LeavesSafeValues_AndNothingAfterRelinquish()
+    {
+        var curve = ResponseCurve.Create([new(0, 0.1), new(1, 1)]);
+        var engine = new OutputEngine(_input, _vjoy);
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, new AxisTuning(0, 1000, curve), V1X), (A, Ay, new AxisTuning(0, 1000, curve), V1Y)));
+
+        await FeedWhile(() => engine.Shutdown());
+
+        var log = _vjoy.Log.ToList();
+        int firstRelinquish = log.FindIndex(e => e.Relinquished is not null);
+        Assert.True(firstRelinquish > 0);
+        Assert.DoesNotContain(log.Skip(firstRelinquish), e => e.Target is not null);
+        Assert.Equal(0.1, _vjoy.Last(V1X)!.Value, 12);
+        Assert.Equal(0.1, _vjoy.Last(V1Y)!.Value, 12);
+    }
+
+    [Fact]
+    public async Task Stress_DisconnectMidStream_LeavesSafeValues()
+    {
+        var curve = ResponseCurve.Create([new(0, 0.1), new(1, 1)]);
+        var engine = new OutputEngine(_input, _vjoy);
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, new AxisTuning(0, 1000, curve), V1X), (A, Ay, new AxisTuning(0, 1000, curve), V1Y)));
+
+        await FeedWhile(() => _input.Disconnect(A));
+
+        Assert.True(_vjoy.SetAxisCalls.Count > 2);
+        Assert.Equal(0.1, _vjoy.Last(V1X)!.Value, 12);
+        Assert.Equal(0.1, _vjoy.Last(V1Y)!.Value, 12);
+    }
+
+    /// <summary>Feeds device A (raw 1..1000, i.e. never the safe value) from 4 threads for ~100 ms, runs <paramref name="action"/>, keeps feeding ~100 ms more.</summary>
+    private async Task FeedWhile(Action action)
+    {
+        var errors = new ConcurrentQueue<Exception>();
+        using var stop = new CancellationTokenSource();
+        var feeders = Enumerable.Range(0, 4).Select(n => Task.Run(() =>
+        {
+            var random = new Random(n);
+            var axis = n % 2 == 0 ? Ax : Ay;
+            try
+            {
+                while (!stop.IsCancellationRequested) _input.RaiseSample(A, axis, random.Next(1, 1001));
+            }
+            catch (Exception e) { errors.Enqueue(e); }
+        })).ToArray();
+
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        action();
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        stop.Cancel();
+        await Task.WhenAll(feeders);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
     public async Task ConcurrentSamplesAndApply_NoExceptions_AndOutputsInRange()
     {
         var engine = new OutputEngine(_input, _vjoy);

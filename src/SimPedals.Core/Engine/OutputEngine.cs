@@ -6,9 +6,12 @@ namespace SimPedals.Core.Engine;
 
 /// <summary>
 /// Feeds vJoy from HID samples using the last applied (saved) configuration.
-/// The configuration is an immutable snapshot published with <see cref="Volatile.Write{T}(ref T, T)"/>;
-/// each sample is processed against one snapshot. Every vJoy write happens under one lock so that a
-/// safe-value write (disconnect, Apply, Shutdown) can never be overtaken by a stale live value.
+/// The configuration is an immutable snapshot published with <see cref="Volatile.Write{T}(ref T, T)"/>.
+/// Every vJoy call happens under one lock, and a sample looks its route up in the current snapshot under
+/// that lock, so a safe-value write (disconnect, Apply, Shutdown) can never be overtaken by a live value
+/// computed for an older configuration.
+/// vJoy failures never stop the engine: each call is best effort, failures are reported via <see cref="Error"/>,
+/// and exceptions never escape into the <see cref="IHidInput"/> event raisers.
 /// If vJoy is not available the engine does nothing.
 /// </summary>
 public sealed class OutputEngine : IDisposable
@@ -31,49 +34,30 @@ public sealed class OutputEngine : IDisposable
     }
 
     /// <summary>
+    /// Raised when a vJoy or input call failed; the engine has already carried on with the remaining work.
+    /// Raised outside the engine's lock, possibly on a reader thread. Exceptions thrown by handlers are ignored.
+    /// </summary>
+    public event Action<Exception>? Error;
+
+    /// <summary>
     /// Makes <paramref name="profile"/> the configuration that games receive. Acquires every referenced vJoy
     /// device; targets that are no longer fed get their old safe value once and devices that are no longer
     /// referenced are relinquished. Every fed axis is then written from the latest raw value
-    /// (or its safe value when the device is disconnected or has not reported yet).
+    /// (or its safe value when the device is disconnected or has not reported yet). Ignored after <see cref="Shutdown"/>.
     /// </summary>
     public void Apply(GlobalSettings global, Profile profile)
     {
         ArgumentNullException.ThrowIfNull(global);
         ArgumentNullException.ThrowIfNull(profile);
 
+        List<Exception>? errors = null;
         lock (_gate)
         {
-            if (_shutdown || !_vjoy.IsAvailable) return;
-
-            var old = _config;
-            var wanted = Snapshot.Build(global, profile);
-
-            foreach (var deviceId in wanted.DeviceIds)
-            {
-                if (!_acquired.Contains(deviceId) && _vjoy.Acquire(deviceId)) _acquired.Add(deviceId);
-            }
-
-            var next = wanted.OnlyDevices(_acquired);
-            Volatile.Write(ref _config, next);
-
-            var stillFed = next.Routes.Values.Select(r => r.Target).ToHashSet();
-            foreach (var lost in old.Routes.Values.Where(r => !stillFed.Contains(r.Target)).DistinctBy(r => r.Target))
-            {
-                _vjoy.SetAxis(lost.Target, lost.SafeValue);
-            }
-
-            foreach (var deviceId in _acquired.Where(id => !wanted.DeviceIds.Contains(id)).ToList())
-            {
-                _vjoy.Relinquish(deviceId);
-                _acquired.Remove(deviceId);
-            }
-
-            foreach (var ((deviceKey, axisKey), route) in next.Routes)
-            {
-                var raw = _disconnected.Contains(deviceKey) ? null : _input.GetRaw(deviceKey, axisKey);
-                _vjoy.SetAxis(route.Target, raw is { } value ? AxisTransform.Apply(value, route.Tuning) : route.SafeValue);
-            }
+            bool available = false;
+            Call(() => available = _vjoy.IsAvailable, ref errors);
+            if (!_shutdown && available) ApplyCore(Snapshot.Build(global, profile), ref errors);
         }
+        RaiseErrors(errors);
     }
 
     /// <summary>Output of the latest raw value with an arbitrary (e.g. unsaved) tuning; null if no value was read yet.</summary>
@@ -83,25 +67,29 @@ public sealed class OutputEngine : IDisposable
         return _input.GetRaw(deviceKey, axisKey) is { } raw ? AxisTransform.Apply(raw, tuning) : null;
     }
 
-    /// <summary>Sets every fed axis to its safe value and relinquishes all devices. Idempotent; later samples and Apply calls are ignored.</summary>
+    /// <summary>
+    /// Sets every fed axis to its safe value and relinquishes all devices, continuing past failed calls.
+    /// Idempotent; later samples and Apply calls are ignored.
+    /// </summary>
     public void Shutdown()
     {
+        List<Exception>? errors = null;
         lock (_gate)
         {
             if (_shutdown) return;
-            _shutdown = true;
 
             foreach (var route in _config.Routes.Values.DistinctBy(r => r.Target))
             {
-                _vjoy.SetAxis(route.Target, route.SafeValue);
+                Call(() => _vjoy.SetAxis(route.Target, route.SafeValue), ref errors);
             }
             foreach (var deviceId in _acquired)
             {
-                _vjoy.Relinquish(deviceId);
+                Call(() => _vjoy.Relinquish(deviceId), ref errors);
             }
             _acquired.Clear();
-            Volatile.Write(ref _config, Snapshot.Empty);
+            _shutdown = true; // set only after every axis and device was attempted
         }
+        RaiseErrors(errors);
     }
 
     public void Dispose()
@@ -112,36 +100,130 @@ public sealed class OutputEngine : IDisposable
         Shutdown();
     }
 
+    private void ApplyCore(Snapshot wanted, ref List<Exception>? errors)
+    {
+        var old = _config;
+
+        foreach (var deviceId in wanted.DeviceIds)
+        {
+            if (_acquired.Contains(deviceId)) continue;
+            bool acquired = false;
+            Call(() => acquired = _vjoy.Acquire(deviceId), ref errors);
+            if (acquired) _acquired.Add(deviceId);
+        }
+
+        var next = wanted.OnlyDevices(_acquired);
+        Volatile.Write(ref _config, next);
+
+        var stillFed = next.Routes.Values.Select(r => r.Target).ToHashSet();
+        foreach (var lost in old.Routes.Values.Where(r => !stillFed.Contains(r.Target)).DistinctBy(r => r.Target))
+        {
+            Call(() => _vjoy.SetAxis(lost.Target, lost.SafeValue), ref errors);
+        }
+
+        foreach (var deviceId in _acquired.Where(id => !wanted.DeviceIds.Contains(id)).ToList())
+        {
+            Call(() => _vjoy.Relinquish(deviceId), ref errors);
+            _acquired.Remove(deviceId);
+        }
+
+        foreach (var ((deviceKey, axisKey), route) in next.Routes)
+        {
+            Call(() =>
+            {
+                var raw = _disconnected.Contains(deviceKey) ? null : _input.GetRaw(deviceKey, axisKey);
+                _vjoy.SetAxis(route.Target, raw is { } value ? AxisTransform.Apply(value, route.Tuning) : route.SafeValue);
+            }, ref errors);
+        }
+    }
+
     private void OnSample(AxisSample sample)
     {
-        var snapshot = Volatile.Read(ref _config);
-        if (!snapshot.Routes.TryGetValue((sample.DeviceKey, sample.AxisKey), out var route)) return;
-
-        var output = AxisTransform.Apply(sample.Raw, route.Tuning);
-        lock (_gate)
+        try
         {
-            // A newer snapshot was applied meanwhile: Apply already wrote this axis from the latest raw value.
-            if (_shutdown || !ReferenceEquals(_config, snapshot) || _disconnected.Contains(sample.DeviceKey)) return;
-            _vjoy.SetAxis(route.Target, output);
+            lock (_gate)
+            {
+                if (_shutdown || _disconnected.Contains(sample.DeviceKey)) return;
+                var snapshot = Volatile.Read(ref _config);
+                if (!snapshot.Routes.TryGetValue((sample.DeviceKey, sample.AxisKey), out var route)) return;
+                _vjoy.SetAxis(route.Target, AxisTransform.Apply(sample.Raw, route.Tuning));
+            }
+        }
+        catch (Exception e)
+        {
+            Report(e);
         }
     }
 
     private void OnDeviceDisconnected(string deviceKey)
     {
-        lock (_gate)
+        List<Exception>? errors = null;
+        try
         {
-            _disconnected.Add(deviceKey);
-            if (_shutdown) return;
-            foreach (var ((device, _), route) in _config.Routes)
+            lock (_gate)
             {
-                if (device == deviceKey) _vjoy.SetAxis(route.Target, route.SafeValue);
+                _disconnected.Add(deviceKey);
+                if (!_shutdown)
+                {
+                    foreach (var ((device, _), route) in _config.Routes)
+                    {
+                        if (device == deviceKey) Call(() => _vjoy.SetAxis(route.Target, route.SafeValue), ref errors);
+                    }
+                }
             }
         }
+        catch (Exception e)
+        {
+            (errors ??= []).Add(e);
+        }
+        RaiseErrors(errors);
     }
 
     private void OnDeviceConnected(DeviceInfo device)
     {
-        lock (_gate) _disconnected.Remove(device.Key);
+        try
+        {
+            lock (_gate) _disconnected.Remove(device.Key);
+        }
+        catch (Exception e)
+        {
+            Report(e);
+        }
+    }
+
+    private static void Call(Action action, ref List<Exception>? errors)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception e)
+        {
+            (errors ??= []).Add(e);
+        }
+    }
+
+    private void RaiseErrors(List<Exception>? errors)
+    {
+        if (errors is null) return;
+        foreach (var error in errors) Report(error);
+    }
+
+    /// <summary>Raises <see cref="Error"/>; a failing handler does not stop the others or reach the caller.</summary>
+    private void Report(Exception error)
+    {
+        if (Error is not { } handlers) return;
+        foreach (var handler in handlers.GetInvocationList().Cast<Action<Exception>>())
+        {
+            try
+            {
+                handler(error);
+            }
+            catch (Exception)
+            {
+                // A faulty error handler must not break feeding or the event raiser.
+            }
+        }
     }
 
     private sealed record Route(VJoyTarget Target, AxisTuning Tuning, double SafeValue);

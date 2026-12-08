@@ -139,6 +139,71 @@ public sealed class ConfigurationSessionTests : IDisposable
     }
 
     [Fact]
+    public void Save_RehidesDeviceThatReconnectedWithNewInstanceId()
+    {
+        const string oldId = @"HID\A\OLD";
+        const string newId = @"HID\A\NEW";
+        _input.Connect(Device(A, oldId));
+        Seed(Devices((A, true)));
+        _store.SaveGlobal(_store.LoadGlobal() with
+        {
+            Devices = _store.LoadGlobal().Devices.SetItem(A, _store.LoadGlobal().Devices[A] with { LastInstanceId = oldId }),
+            HiddenByUs = [oldId],
+        });
+        var session = NewSession();
+
+        session.Save(); // same instance id: nothing to re-hide
+        Assert.Empty(_hider.ApplyCalls);
+
+        _input.Disconnect(A);
+        _input.Connect(Device(A, newId));
+        var result = session.Save();
+
+        var call = Assert.Single(_hider.ApplyCalls);
+        Assert.Equal([oldId], call.PreviouslyHidden);
+        Assert.Equal([newId], call.Desired);
+        Assert.Equal(HideResult.Applied, result.Hide);
+        Assert.Equal([newId], _store.LoadGlobal().HiddenByUs);
+
+        session.Save();
+        Assert.Single(_hider.ApplyCalls);
+    }
+
+    [Fact]
+    public void Save_WhenProfileWasDeleted_ReturnsNotSaved_AndStaysDirty()
+    {
+        var other = _profiles.Create("Other");
+        var session = NewSession();
+        session.SwitchProfile(other.Id);
+        _profiles.Delete(other.Id);
+        session.UpdateGlobal(g => g with { Groups = [new DeviceGroup(Guid.NewGuid(), "DIY")] });
+
+        var result = session.Save();
+
+        Assert.Equal(new SaveResult(false, HideResult.Unchanged, 0), result);
+        Assert.True(session.IsDirty);
+        Assert.Empty(_store.LoadGlobal().Groups);
+    }
+
+    [Fact]
+    public void UpdateProfile_RejectsNameChange()
+    {
+        var session = NewSession();
+
+        Assert.Throws<InvalidOperationException>(() => session.UpdateProfile(p => p with { Name = "Other" }));
+        Assert.False(session.IsDirty);
+    }
+
+    [Fact]
+    public void UnhideAll_WithNothingHidden_ReturnsUnchangedWithoutCallingHider()
+    {
+        var session = NewSession();
+
+        Assert.Equal(HideResult.Unchanged, session.UnhideAll());
+        Assert.Empty(_hider.UnhideAllCalls);
+    }
+
+    [Fact]
     public void Save_CallsHiderOnlyWhenUseInGamesSetChanges()
     {
         _input.Connect(Device(A));
@@ -402,10 +467,11 @@ public sealed class ConfigurationSessionTests : IDisposable
 
     private string ProfilePath(Guid id) => Path.Combine(_store.Directory, "profiles", id.ToString("D") + ".json");
 
+    /// <summary>Devices as a previous Save leaves them: used devices have their instance id recorded.</summary>
     private static ImmutableDictionary<string, DeviceSettings> Devices(params (string Key, bool UseInGames)[] devices) =>
         devices.ToImmutableDictionary(
             d => d.Key,
-            d => new DeviceSettings(null, d.UseInGames, ImmutableDictionary<string, AxisSettings>.Empty, null, null));
+            d => new DeviceSettings(null, d.UseInGames, ImmutableDictionary<string, AxisSettings>.Empty, null, d.UseInGames ? InstanceOf(d.Key) : null));
 
     private static DeviceInfo Device(string key, string? instanceId = null) =>
         new(key, instanceId ?? InstanceOf(key), 1, 1, key, null, "loc", [new AxisInfo(Ax, 1, 0x30, "X", 0, 1000)]);

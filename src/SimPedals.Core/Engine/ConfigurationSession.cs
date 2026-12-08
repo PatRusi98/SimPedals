@@ -31,6 +31,12 @@ public sealed class ConfigurationSession
     private Profile _workingProfile;
     private bool _isDirty;
 
+    /// <summary>
+    /// Hidden set as of the last load/save, computed from the LastInstanceIds stored then (not from the
+    /// in-memory ids patched by device events), so a device that reconnects with a new instance id is re-hidden.
+    /// </summary>
+    private HashSet<string> _hiddenBaseline;
+
     /// <summary>Loads the default profile and global settings and applies them to the engine as they are on disk.</summary>
     public ConfigurationSession(ProfileManager profiles, SettingsStore store, OutputEngine engine, IDeviceHider hider, IHidInput input)
     {
@@ -42,6 +48,7 @@ public sealed class ConfigurationSession
 
         _savedProfile = _workingProfile = _profiles.Default;
         _savedGlobal = _workingGlobal = _store.LoadGlobal();
+        _hiddenBaseline = DesiredHiddenSet(_savedGlobal, []).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         _input.DeviceConnected += OnDeviceSeen;
         foreach (var device in _input.Devices) OnDeviceSeen(device);
@@ -78,6 +85,7 @@ public sealed class ConfigurationSession
         {
             var next = update(_workingProfile) ?? throw new InvalidOperationException("Update returned null.");
             if (next.Id != _workingProfile.Id) throw new InvalidOperationException("Use SwitchProfile to change the profile.");
+            if (next.Name != _workingProfile.Name) throw new InvalidOperationException("Use ProfileManager.Rename to rename a profile.");
             if (ReferenceEquals(next, _workingProfile)) return;
             _workingProfile = next;
             _isDirty = true;
@@ -87,8 +95,9 @@ public sealed class ConfigurationSession
 
     /// <summary>
     /// Assigns missing vJoy targets, persists profile and global settings, applies them to the engine and,
-    /// only if the set of devices used in games changed, updates the hidden device set. If persisting fails
-    /// nothing is applied and the session stays dirty.
+    /// only if the hidden set changed since the last save (a device's "Use in games" switch changed, or a used
+    /// device reconnected with a new instance id), updates the hidden device set. If persisting fails or the
+    /// profile no longer exists, nothing is applied and the session stays dirty.
     /// </summary>
     public SaveResult Save()
     {
@@ -102,8 +111,14 @@ public sealed class ConfigurationSession
             savedBefore = _savedGlobal;
         }
 
+        // The profile may have been deleted through ProfileManager meanwhile.
+        if (_profiles.Profiles.FirstOrDefault(p => p.Id == working.Id) is not { } current)
+        {
+            return new SaveResult(false, HideResult.Unchanged, 0);
+        }
+
         // Keep a rename done through ProfileManager.Rename while this session held the profile.
-        working = working with { Name = _profiles.Profiles.First(p => p.Id == working.Id).Name };
+        working = working with { Name = current.Name };
 
         var connected = _input.Devices;
         var profile = VJoyAssigner.AssignMissing(working, global, connected);
@@ -124,7 +139,7 @@ public sealed class ConfigurationSession
 
         var hide = HideResult.Unchanged;
         var desired = DesiredHiddenSet(global, connected);
-        if (!desired.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(DesiredHiddenSet(savedBefore, connected)))
+        if (!_hiddenBaseline.SetEquals(desired))
         {
             hide = _hider.ApplyHiddenSet(savedBefore.HiddenByUs, desired);
             if (hide is HideResult.Applied or HideResult.Unchanged)
@@ -132,6 +147,8 @@ public sealed class ConfigurationSession
                 global = global with { HiddenByUs = [.. desired] };
                 TrySaveGlobal(global);
             }
+            // Also after Declined/Failed: the next Save does not ask again unless the set changes again.
+            _hiddenBaseline = desired.ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
         lock (_sync)
@@ -180,7 +197,10 @@ public sealed class ConfigurationSession
     /// </summary>
     public HideResult UnhideAll()
     {
-        var result = _hider.UnhideAll(SavedGlobal.HiddenByUs);
+        var hiddenByUs = SavedGlobal.HiddenByUs;
+        if (hiddenByUs.IsEmpty) return HideResult.Unchanged;
+
+        var result = _hider.UnhideAll(hiddenByUs);
         if (result is not (HideResult.Applied or HideResult.Unchanged)) return result;
 
         GlobalSettings saved;

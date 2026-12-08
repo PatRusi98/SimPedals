@@ -2,7 +2,12 @@ using SimPedals.Core.Model;
 
 namespace SimPedals.Core.Engine;
 
-/// <summary>Physical HID input: connected devices, hot-plug events and raw axis values.</summary>
+/// <summary>
+/// Physical HID input: connected devices, hot-plug events and raw axis values.
+/// Event contract: events are never raised while holding a lock that <see cref="GetRaw"/> (or
+/// <see cref="Devices"/>) takes; for a device, <see cref="DeviceConnected"/> is raised before any of its
+/// <see cref="Sample"/> events and <see cref="DeviceDisconnected"/> after its last one.
+/// </summary>
 public interface IHidInput : IDisposable
 {
     /// <summary>Currently connected devices.</summary>
@@ -14,10 +19,7 @@ public interface IHidInput : IDisposable
     /// <summary>A device was disconnected; the argument is the device key.</summary>
     event Action<string>? DeviceDisconnected;
 
-    /// <summary>
-    /// Raised on any axis value change, from reader threads. <see cref="GetRaw"/> already returns the
-    /// sample's value when this event is raised.
-    /// </summary>
+    /// <summary>Raised on any axis value change, from reader threads.</summary>
     event Action<AxisSample>? Sample;
 
     /// <summary>Latest raw value of an axis, or null if none has been read yet.</summary>
@@ -26,7 +28,10 @@ public interface IHidInput : IDisposable
     void Start();
 }
 
-/// <summary>vJoy feeder.</summary>
+/// <summary>
+/// vJoy feeder. Implementations should report failures through return values and not throw;
+/// <see cref="OutputEngine"/> nevertheless tolerates exceptions from every member (best effort, reported via its Error event).
+/// </summary>
 public interface IVJoyOutput
 {
     bool IsAvailable { get; }
