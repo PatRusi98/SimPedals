@@ -32,6 +32,8 @@ public sealed class AxisEditorViewModel : ObservableObject
     private AxisBarViewModel? _axis;
     private AxisInfo? _info;
     private bool _usedInGames;
+    private string? _editKey;
+    private object _editToken = new();
 
     private bool _hasAxis;
     private string _header = "";
@@ -56,6 +58,7 @@ public sealed class AxisEditorViewModel : ObservableObject
         SetMinCommand = new RelayCommand(() => SetFromRaw(isMin: true), CanSetFromRaw);
         SetMaxCommand = new RelayCommand(() => SetFromRaw(isMin: false), CanSetFromRaw);
         ApplyPresetCommand = new RelayCommand<string>(ApplyPreset, _ => IsEditable);
+        CommitCurveCommand = new RelayCommand<CurveEdit>(CommitCurve, _ => IsEditable);
 
         _dashboard.PropertyChanged += OnDashboardChanged;
         _dashboard.Refreshed += RefreshLive;
@@ -117,20 +120,17 @@ public sealed class AxisEditorViewModel : ObservableObject
         set => SetRangeText(value, isMin: false);
     }
 
-    /// <summary>The response curve of the working profile; set by the curve control (drag, add, remove).</summary>
-    public ResponseCurve Curve
+    /// <summary>The response curve of the working profile. The curve control changes it through <see cref="CommitCurveCommand"/>.</summary>
+    public ResponseCurve Curve => _curve;
+
+    /// <summary>
+    /// Identifies the edited axis: a new object whenever another axis (or none) is selected. The curve control puts the
+    /// token it saw when an edit started into the <see cref="CurveEdit"/>, so an edit begun on one axis never lands on another.
+    /// </summary>
+    public object EditToken
     {
-        get => _curve;
-        set
-        {
-            if (value is null || ReferenceEquals(value, _curve)) return;
-            if (!IsEditable)
-            {
-                OnPropertyChanged(); // puts the control back on the working curve
-                return;
-            }
-            UpdateEntry(e => e with { Tuning = e.Tuning with { Curve = value } });
-        }
+        get => _editToken;
+        private set => SetProperty(ref _editToken, value);
     }
 
     /// <summary>Latest raw value, or null before the first reading (shown as "—").</summary>
@@ -229,6 +229,12 @@ public sealed class AxisEditorViewModel : ObservableObject
     /// <summary>Replaces the curve with a preset: "Linear", "Progressive", "Degressive" or "SCurve".</summary>
     public IRelayCommand<string> ApplyPresetCommand { get; }
 
+    /// <summary>
+    /// Applies a <see cref="CurveEdit"/> from the curve control. Ignored (and the control is handed the current curve
+    /// again) unless its token is <see cref="EditToken"/> and its base is the current <see cref="Curve"/>.
+    /// </summary>
+    public IRelayCommand<CurveEdit> CommitCurveCommand { get; }
+
     private void OnDashboardChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
@@ -247,10 +253,16 @@ public sealed class AxisEditorViewModel : ObservableObject
     {
         _axis = _dashboard.SelectedAxis;
         _info = _axis?.Info;
+        if (_info is null) _axis = null;
+        var key = _axis is null ? null : KeyOf(_axis);
+        if (key != _editKey)
+        {
+            _editKey = key;
+            EditToken = new object();
+        }
+
         if (_axis is null || _info is null)
         {
-            _axis = null;
-            _info = null;
             _usedInGames = false;
             HasAxis = false;
             Header = "";
@@ -348,6 +360,23 @@ public sealed class AxisEditorViewModel : ObservableObject
         OnPropertyChanged(isMin ? nameof(RawMinText) : nameof(RawMaxText));
     }
 
+    private void CommitCurve(CurveEdit? edit)
+    {
+        if (edit is null) return;
+        if (!IsEditable || !ReferenceEquals(edit.Token, _editToken) || !ReferenceEquals(edit.Base, _curve))
+        {
+            OnPropertyChanged(nameof(Curve)); // puts the control back on the working curve
+            return;
+        }
+        SetCurve(edit.Curve);
+    }
+
+    private void SetCurve(ResponseCurve curve)
+    {
+        if (!IsEditable || ReferenceEquals(curve, _curve)) return;
+        UpdateEntry(e => e with { Tuning = e.Tuning with { Curve = curve } });
+    }
+
     private void ApplyPreset(string? name)
     {
         var preset = name switch
@@ -358,7 +387,7 @@ public sealed class AxisEditorViewModel : ObservableObject
             "SCurve" => ResponseCurve.SCurve,
             _ => null,
         };
-        if (preset is not null) Curve = preset;
+        if (preset is not null) SetCurve(preset);
     }
 
     /// <summary>Sets this axis's target; another axis of the working profile holding it gets this axis's old target.</summary>
@@ -442,5 +471,6 @@ public sealed class AxisEditorViewModel : ObservableObject
         SetMinCommand.NotifyCanExecuteChanged();
         SetMaxCommand.NotifyCanExecuteChanged();
         ApplyPresetCommand.NotifyCanExecuteChanged();
+        CommitCurveCommand.NotifyCanExecuteChanged();
     }
 }

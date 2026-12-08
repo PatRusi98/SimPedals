@@ -47,6 +47,7 @@
             <Setter Property="TextAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <EventSetter Event="KeyDown" Handler="OnNumberBoxKeyDown" />
+            <EventSetter Event="LostKeyboardFocus" Handler="OnNumberBoxLostFocus" />
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
                     <Setter Property="Foreground" Value="#5A626C" />
@@ -155,8 +156,9 @@
                 </StackPanel>
                 <TextBlock DockPanel.Dock="Bottom" Text="{x:Static res:Strings.CurveHint}" Foreground="#7D8590" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" />
                 <controls:CurveEditor MinHeight="140"
-                                      Curve="{Binding Curve, Mode=TwoWay}" LiveX="{Binding LiveX}" LiveY="{Binding LiveY}"
-                                      IsEditable="{Binding IsEditable}" />
+                                      Curve="{Binding Curve, Mode=OneWay}" EditToken="{Binding EditToken}"
+                                      CommitCommand="{Binding CommitCurveCommand}"
+                                      LiveX="{Binding LiveX}" LiveY="{Binding LiveY}" IsEditable="{Binding IsEditable}" />
             </DockPanel>
 
             <!-- Range -->
@@ -173,7 +175,7 @@
                     <DockPanel>
                         <TextBlock Text="{x:Static res:Strings.RawMin}" VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <TextBox Style="{StaticResource NumberBox}" Text="{Binding RawMinText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding IsEditable}" />
+                            <TextBox Style="{StaticResource NumberBox}" Text="{Binding RawMinText, UpdateSourceTrigger=Explicit}" IsEnabled="{Binding IsEditable}" />
                             <Button Style="{StaticResource SmallButton}" Content="{x:Static res:Strings.SetMin}" Command="{Binding SetMinCommand}" Margin="4,0,0,0" />
                         </StackPanel>
                     </DockPanel>
@@ -182,7 +184,7 @@
                     <DockPanel>
                         <TextBlock Text="{x:Static res:Strings.RawMax}" VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <TextBox Style="{StaticResource NumberBox}" Text="{Binding RawMaxText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding IsEditable}" />
+                            <TextBox Style="{StaticResource NumberBox}" Text="{Binding RawMaxText, UpdateSourceTrigger=Explicit}" IsEnabled="{Binding IsEditable}" />
                             <Button Style="{StaticResource SmallButton}" Content="{x:Static res:Strings.SetMax}" Command="{Binding SetMaxCommand}" Margin="4,0,0,0" />
                         </StackPanel>
                     </DockPanel>

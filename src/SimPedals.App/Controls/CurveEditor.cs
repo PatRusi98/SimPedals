@@ -1,7 +1,7 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using SimPedals.App.ViewModels;
 using SimPedals.Core.Processing;
 
 namespace SimPedals.App.Controls;
@@ -12,13 +12,14 @@ namespace SimPedals.App.Controls;
 /// Points can be dragged; a double-click on empty space adds a point, on a point removes it (not the endpoints).
 /// </summary>
 /// <remarks>
-/// A drag is previewed locally on every mouse move, but <see cref="Curve"/> (bound two-way to the working profile) is
-/// written at most every <see cref="DragCommitInterval"/> and once when the button is released.
+/// Changes are not written to <see cref="Curve"/> but handed to <see cref="CommitCommand"/> as a <see cref="CurveEdit"/>
+/// (token of the edited axis, the curve it replaces, the new curve). A drag is previewed locally on every mouse move
+/// and committed through a <see cref="CurveDragSession"/> (at most every 50 ms and once on release). When
+/// <see cref="Curve"/> or <see cref="EditToken"/> changes to something the drag did not produce (another axis was
+/// selected, the profile was discarded, ...), the drag is cancelled without committing.
 /// </remarks>
 public sealed class CurveEditor : FrameworkElement
 {
-    internal static readonly TimeSpan DragCommitInterval = TimeSpan.FromMilliseconds(50);
-
     private const double Inset = 6;
     private const int Segments = 128;
 
@@ -42,8 +43,13 @@ public sealed class CurveEditor : FrameworkElement
 
     public static readonly DependencyProperty CurveProperty = DependencyProperty.Register(
         nameof(Curve), typeof(ResponseCurve), typeof(CurveEditor),
-        new FrameworkPropertyMetadata(ResponseCurve.Linear,
-            FrameworkPropertyMetadataOptions.BindsTwoWayByDefault | FrameworkPropertyMetadataOptions.AffectsRender));
+        new FrameworkPropertyMetadata(ResponseCurve.Linear, FrameworkPropertyMetadataOptions.AffectsRender, OnCurveChanged));
+
+    public static readonly DependencyProperty EditTokenProperty = DependencyProperty.Register(
+        nameof(EditToken), typeof(object), typeof(CurveEditor), new FrameworkPropertyMetadata(null, OnEditTokenChanged));
+
+    public static readonly DependencyProperty CommitCommandProperty = DependencyProperty.Register(
+        nameof(CommitCommand), typeof(ICommand), typeof(CurveEditor), new FrameworkPropertyMetadata(null));
 
     public static readonly DependencyProperty LiveXProperty = DependencyProperty.Register(
         nameof(LiveX), typeof(double), typeof(CurveEditor),
@@ -57,11 +63,7 @@ public sealed class CurveEditor : FrameworkElement
         nameof(IsEditable), typeof(bool), typeof(CurveEditor),
         new FrameworkPropertyMetadata(true, OnIsEditableChanged));
 
-    // Drag state: the point index, the curve when the drag started, the previewed curve and when Curve was last written.
-    private int _dragIndex = -1;
-    private ResponseCurve? _dragBase;
-    private ResponseCurve? _preview;
-    private long _lastCommit;
+    private CurveDragSession? _drag;
 
     public CurveEditor()
     {
@@ -73,6 +75,20 @@ public sealed class CurveEditor : FrameworkElement
     {
         get => (ResponseCurve)GetValue(CurveProperty);
         set => SetValue(CurveProperty, value);
+    }
+
+    /// <summary>Identifies the edited axis (see <see cref="AxisEditorViewModel.EditToken"/>); copied into every <see cref="CurveEdit"/>.</summary>
+    public object? EditToken
+    {
+        get => GetValue(EditTokenProperty);
+        set => SetValue(EditTokenProperty, value);
+    }
+
+    /// <summary>Receives every change as a <see cref="CurveEdit"/>.</summary>
+    public ICommand? CommitCommand
+    {
+        get => (ICommand?)GetValue(CommitCommandProperty);
+        set => SetValue(CommitCommandProperty, value);
     }
 
     /// <summary>Normalised input of the live point; NaN hides it.</summary>
@@ -96,7 +112,7 @@ public sealed class CurveEditor : FrameworkElement
         set => SetValue(IsEditableProperty, value);
     }
 
-    private ResponseCurve Shown => _preview ?? Curve ?? ResponseCurve.Linear;
+    private ResponseCurve Shown => _drag is { IsActive: true } drag ? drag.Preview : Curve ?? ResponseCurve.Linear;
 
     private Rect Plot => CurveMapping.PlotArea(RenderSize, Inset);
 
@@ -154,15 +170,13 @@ public sealed class CurveEditor : FrameworkElement
 
         if (e.ClickCount == 2)
         {
-            EndDrag();
-            Commit(hit >= 0 ? curve.WithPointRemoved(hit) : curve.WithPointAdded(CurveMapping.ToCurve(position, plot)));
+            EndDrag(commit: false);
+            var changed = hit >= 0 ? curve.WithPointRemoved(hit) : curve.WithPointAdded(CurveMapping.ToCurve(position, plot));
+            if (!ReferenceEquals(changed, curve)) Commit(new CurveEdit(EditToken, curve, changed));
         }
         else if (hit >= 0 && CaptureMouse())
         {
-            _dragIndex = hit;
-            _dragBase = curve;
-            _preview = curve;
-            _lastCommit = Stopwatch.GetTimestamp();
+            _drag = new CurveDragSession(curve, hit, EditToken);
         }
         e.Handled = true;
     }
@@ -171,50 +185,61 @@ public sealed class CurveEditor : FrameworkElement
     {
         base.OnMouseMove(e);
         var position = e.GetPosition(this);
-        if (_dragBase is null)
+        if (_drag is not { IsActive: true } drag)
         {
             Cursor = IsEditable && CurveMapping.HitTest(Shown.Points, position, Plot) >= 0 ? Cursors.Hand : null;
             return;
         }
 
-        _preview = _dragBase.WithPointMoved(_dragIndex, CurveMapping.ToCurve(position, Plot));
+        var edit = drag.MoveTo(CurveMapping.ToCurve(position, Plot));
         InvalidateVisual();
-        if (Stopwatch.GetElapsedTime(_lastCommit) >= DragCommitInterval)
-        {
-            Commit(_preview);
-            _lastCommit = Stopwatch.GetTimestamp();
-        }
+        if (edit is not null) Commit(edit);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        if (_dragBase is null) return;
-        ReleaseMouseCapture(); // ends the drag in OnLostMouseCapture
+        if (_drag is null) return;
+        ReleaseMouseCapture(); // finishes the drag in OnLostMouseCapture
         e.Handled = true;
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
-        EndDrag();
+        EndDrag(commit: true);
     }
 
-    /// <summary>Writes the previewed curve (if it differs) and leaves drag mode.</summary>
-    private void EndDrag()
+    /// <summary>Leaves drag mode; commits the final preview unless cancelled.</summary>
+    private void EndDrag(bool commit)
     {
-        if (_dragBase is null) return;
-        var final = _preview;
-        _dragBase = null;
-        _preview = null;
-        _dragIndex = -1;
-        if (final is not null) Commit(final);
+        if (_drag is not { } drag) return;
+        _drag = null;
+        if (commit && drag.Finish() is { } edit) Commit(edit);
+        else drag.Cancel();
+        if (IsMouseCaptured) ReleaseMouseCapture();
         InvalidateVisual();
     }
 
-    private void Commit(ResponseCurve curve)
+    private void Commit(CurveEdit edit)
     {
-        if (!ReferenceEquals(curve, Curve)) SetCurrentValue(CurveProperty, curve);
+        var command = CommitCommand;
+        if (command?.CanExecute(edit) == true) command.Execute(edit);
+    }
+
+    private static void OnCurveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var editor = (CurveEditor)d;
+        if (editor._drag is { } drag && e.NewValue is ResponseCurve curve && drag.CancelIfForeign(curve, editor.EditToken))
+        {
+            editor.EndDrag(commit: false);
+        }
+    }
+
+    private static void OnEditTokenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var editor = (CurveEditor)d;
+        if (editor._drag is { } drag && drag.CancelIfForeign(editor.Curve, e.NewValue)) editor.EndDrag(commit: false);
     }
 
     private static void OnIsEditableChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -222,7 +247,7 @@ public sealed class CurveEditor : FrameworkElement
         var editor = (CurveEditor)d;
         if ((bool)e.NewValue) return;
         editor.Cursor = null;
-        if (editor.IsMouseCaptured) editor.ReleaseMouseCapture();
+        editor.EndDrag(commit: false);
     }
 
     private static T Frozen<T>(T freezable) where T : Freezable

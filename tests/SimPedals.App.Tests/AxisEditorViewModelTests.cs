@@ -250,16 +250,79 @@ public sealed class AxisEditorViewModelTests : IDisposable
     }
 
     [Fact]
-    public void SettingTheCurve_FromTheControl_UpdatesTheWorkingProfileOnly()
+    public void CurveEdit_FromTheControl_UpdatesTheWorkingProfileOnly()
     {
         var (editor, _, session) = Create(Device("A"));
         var curve = ResponseCurve.Linear.WithPointAdded(new CurvePoint(0.5, 0.3));
 
-        editor.Curve = curve;
+        editor.CommitCurveCommand.Execute(new CurveEdit(editor.EditToken, editor.Curve, curve));
 
+        Assert.Same(curve, editor.Curve);
         Assert.Same(curve, Entry(session, "A", AxisX)!.Tuning.Curve);
         Assert.True(session.IsDirty);
         Assert.Empty(session.SavedProfile.Axes);
+    }
+
+    [Fact]
+    public void SuccessiveCurveEdits_OfOneDrag_AreAccepted()
+    {
+        var (editor, _, session) = Create(Device("A"));
+        var token = editor.EditToken;
+        var start = ResponseCurve.Linear;
+        var first = start.WithPointMoved(1, new CurvePoint(1, 0.9));
+        var second = start.WithPointMoved(1, new CurvePoint(1, 0.8));
+
+        editor.CommitCurveCommand.Execute(new CurveEdit(token, start, first));
+        editor.CommitCurveCommand.Execute(new CurveEdit(token, first, second));
+
+        Assert.Same(token, editor.EditToken); // edits of the same axis keep the token
+        Assert.Same(second, Entry(session, "A", AxisX)!.Tuning.Curve);
+    }
+
+    [Fact]
+    public void CurveEdit_StartedOnAnotherAxis_IsRejected()
+    {
+        var (editor, dash, session) = Create(Device("A"));
+        var tokenOfX = editor.EditToken;
+        var baseOfX = editor.Curve; // Linear, like Y's curve: only the token tells them apart
+
+        Select(dash, "A", AxisY);
+        Assert.NotSame(tokenOfX, editor.EditToken);
+        editor.CommitCurveCommand.Execute(new CurveEdit(tokenOfX, baseOfX, ResponseCurve.SCurve));
+
+        Assert.Same(ResponseCurve.Linear, editor.Curve);
+        Assert.Null(Entry(session, "A", AxisX));
+        Assert.Null(Entry(session, "A", AxisY));
+        Assert.False(session.IsDirty);
+    }
+
+    [Fact]
+    public void CurveEdit_AfterTheSelectedAxisDisappeared_IsRejected()
+    {
+        var (editor, dash, session) = Create(Device("A"), Device("B"));
+        Select(dash, "B", AxisY);
+        var token = editor.EditToken;
+        var start = editor.Curve;
+
+        _input.Disconnect("B"); // the dashboard falls back to A / X
+
+        editor.CommitCurveCommand.Execute(new CurveEdit(token, start, ResponseCurve.SCurve));
+        Assert.Equal("A", dash.SelectedAxis!.DeviceKey);
+        Assert.Null(Entry(session, "A", AxisX));
+        Assert.False(session.IsDirty);
+    }
+
+    [Fact]
+    public void CurveEdit_FromAStaleBase_IsRejected()
+    {
+        var (editor, _, session) = Create(Device("A"));
+        var token = editor.EditToken;
+        editor.ApplyPresetCommand.Execute("Progressive"); // e.g. the curve changed under a drag
+
+        editor.CommitCurveCommand.Execute(new CurveEdit(token, ResponseCurve.Linear, ResponseCurve.SCurve));
+
+        Assert.Same(ResponseCurve.Progressive, editor.Curve);
+        Assert.Same(ResponseCurve.Progressive, Entry(session, "A", AxisX)!.Tuning.Curve);
     }
 
     [Fact]
@@ -386,7 +449,8 @@ public sealed class AxisEditorViewModelTests : IDisposable
         editor.SetMinCommand.Execute(null);
         editor.ApplyPresetCommand.Execute("Progressive");
         editor.RawMaxText = "100";
-        editor.Curve = ResponseCurve.SCurve;
+        Assert.False(editor.CommitCurveCommand.CanExecute(new CurveEdit(editor.EditToken, editor.Curve, ResponseCurve.SCurve)));
+        editor.CommitCurveCommand.Execute(new CurveEdit(editor.EditToken, editor.Curve, ResponseCurve.SCurve));
         editor.TargetIndex = 2;
         Assert.Same(before, session.WorkingProfile);
         Assert.Equal("4095", editor.RawMaxText);
