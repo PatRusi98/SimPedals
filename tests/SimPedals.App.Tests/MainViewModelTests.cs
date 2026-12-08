@@ -459,6 +459,26 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task NewProfile_DrivesTheSameAxes_AsTheActiveProfile()
+    {
+        var (vm, session) = Create();
+        session.UpdateProfile(p => p with
+        {
+            Axes = p.Axes.SetItem(Profile.AxisKey("DEV", "1:48#0"),
+                new AxisProfileEntry(new AxisTuning(100, 900, ResponseCurve.Progressive), new VJoyTarget(1, VJoyAxis.Z))),
+        });
+        await vm.SaveCommand.ExecuteAsync(null);
+        _dialogs.TextAnswers.Enqueue("Rain");
+
+        vm.NewProfileCommand.Execute(null);
+
+        var created = _profiles.Profiles.Single(p => p.Name == "Rain");
+        Assert.Equal(
+            new AxisProfileEntry(new AxisTuning(100, 900, ResponseCurve.Linear), new VJoyTarget(1, VJoyAxis.Z)),
+            Assert.Single(created.Axes).Value);
+    }
+
+    [Fact]
     public void NewProfile_Cancelled_CreatesNothing()
     {
         var (vm, _) = Create();

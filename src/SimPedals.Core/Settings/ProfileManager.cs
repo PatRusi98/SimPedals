@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using SimPedals.Core.Processing;
 
 namespace SimPedals.Core.Settings;
 
@@ -32,9 +33,18 @@ public sealed class ProfileManager
 
     public Profile Default => _profiles.First(p => p.Id == _defaultId);
 
-    public Profile Create(string name)
+    /// <summary>
+    /// Creates and persists a profile. With <paramref name="basedOn"/>, it has an entry for every axis of that profile
+    /// with the same raw min/max and vJoy target and a Linear curve, so it drives the same axes; otherwise it is empty.
+    /// </summary>
+    public Profile Create(string name, Profile? basedOn = null)
     {
-        var profile = new Profile(Guid.NewGuid(), NormalizeName(name), ImmutableDictionary<string, AxisProfileEntry>.Empty);
+        var axes = basedOn is null
+            ? ImmutableDictionary<string, AxisProfileEntry>.Empty
+            : basedOn.Axes.ToImmutableDictionary(
+                a => a.Key,
+                a => new AxisProfileEntry(a.Value.Tuning with { Curve = ResponseCurve.Linear }, a.Value.Target));
+        var profile = new Profile(Guid.NewGuid(), NormalizeName(name), axes);
         _store.SaveProfile(profile);
         _profiles.Add(profile);
         return profile;

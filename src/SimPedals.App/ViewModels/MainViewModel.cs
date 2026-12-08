@@ -356,7 +356,8 @@ public sealed class MainViewModel : ObservableObject
         if (op is null) return;
         var name = _dialogs.PromptText(Strings.PromptNewProfileTitle, Strings.NewProfileDefaultName)?.Trim();
         if (string.IsNullOrEmpty(name)) return;
-        TryProfileOperation(() => _profiles.Create(name));
+        // Seeded from the profile being fed, so the new one drives the same axes before its first Save.
+        TryProfileOperation(() => _profiles.Create(name, basedOn: _session.SavedProfile));
     }
 
     /// <summary>Runs a <see cref="ProfileManager"/> change; a failed write shows a banner instead of crashing.</summary>

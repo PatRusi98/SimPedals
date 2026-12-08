@@ -37,6 +37,28 @@ public sealed class ProfileManagerTests : IDisposable
     }
 
     [Fact]
+    public void Create_BasedOnAProfile_CopiesRangeAndTarget_WithALinearCurve()
+    {
+        var pm = new ProfileManager(Store());
+        var source = pm.Default with
+        {
+            Axes = ImmutableDictionary<string, AxisProfileEntry>.Empty
+                .Add("DEV|X", new AxisProfileEntry(new AxisTuning(4000, 100, ResponseCurve.Progressive), new VJoyTarget(1, VJoyAxis.Y)))
+                .Add("DEV|Y", new AxisProfileEntry(new AxisTuning(10, 900, ResponseCurve.SCurve), null)),
+        };
+        pm.Update(source);
+
+        var created = pm.Create("Rain", basedOn: source);
+
+        Assert.Equal(new AxisProfileEntry(new AxisTuning(4000, 100, ResponseCurve.Linear), new VJoyTarget(1, VJoyAxis.Y)), created.Axes["DEV|X"]);
+        Assert.Equal(new AxisProfileEntry(new AxisTuning(10, 900, ResponseCurve.Linear), null), created.Axes["DEV|Y"]);
+        Assert.Equal(2, created.Axes.Count);
+        var reloaded = new ProfileManager(Store()).Profiles.Single(p => p.Id == created.Id).Axes["DEV|X"];
+        Assert.Equal((4000, 100, new VJoyTarget(1, VJoyAxis.Y)), (reloaded.Tuning.RawMin, reloaded.Tuning.RawMax, reloaded.Target));
+        Assert.Equal(ResponseCurve.Linear.Points, reloaded.Tuning.Curve.Points);
+    }
+
+    [Fact]
     public void Create_TrimsNameAndAllowsDuplicates()
     {
         var pm = new ProfileManager(Store());
