@@ -21,21 +21,42 @@ jobs:
 
       - name: Publish
         shell: pwsh
-        run: dotnet publish src/SimPedals.App -p:PublishProfile=win-x64 -o publish -p:Version=$('${{ github.ref_name }}'.TrimStart('v'))
+        env:
+          TAG: ${{ github.ref_name }}
+        run: dotnet publish src/SimPedals.App -p:PublishProfile=win-x64 -o publish -p:Version=$($env:TAG.TrimStart('v'))
 
       - name: Package
         id: package
         shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          $version = '${{ github.ref_name }}'.TrimStart('v')
+          $version = $env:TAG.TrimStart('v')
+          $exe = "SimPedals-$version-win-x64.exe"
           $zip = "SimPedals-$version-win-x64.zip"
+          Copy-Item publish/SimPedals.exe $exe
           Compress-Archive -Path publish/SimPedals.exe -DestinationPath $zip
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          "SHA-256 of ``$zip``:`n`n``````n$hash`n``````" | Set-Content release-notes.md -Encoding utf8
-          "zip=$zip" >> $env:GITHUB_OUTPUT
+          $lines = foreach ($file in $exe, $zip) {
+            "$((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant())  $file"
+          }
+          $lines | Set-Content SHA256SUMS.txt -Encoding ascii
+          @(
+            'Portable single-file build for Windows 10/11 x64. Download the `.exe` (or the `.zip` with the same exe), put it in its own folder and run it.'
+            ''
+            'SimPedals needs [vJoy](https://github.com/BrunnerInnovation/vJoy/releases/tag/v2.2.2.0) and [HidHide](https://github.com/nefarius/HidHide/releases/tag/v1.5.230.0); the app can install both from its Devices window.'
+            ''
+            'The exe is not code-signed yet, so Windows SmartScreen may warn about it. SHA-256:'
+            ''
+            '```'
+            $lines
+            '```'
+          ) | Set-Content release-notes.md -Encoding utf8
+          "files<<EOF`n$exe`n$zip`nSHA256SUMS.txt`nEOF" >> $env:GITHUB_OUTPUT
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.package.outputs.zip }}
+          files: ${{ steps.package.outputs.files }}
           body_path: release-notes.md
           generate_release_notes: true
+          # 0.x versions and tags like v1.0.0-beta.1 are published as pre-releases.
+          prerelease: ${{ startsWith(github.ref_name, 'v0.') || contains(github.ref_name, '-') }}

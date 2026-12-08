@@ -1,5 +1,9 @@
 # SimPedals
 
+[![CI](https://github.com/PatRusi98/SimPedals/actions/workflows/ci.yml/badge.svg)](https://github.com/PatRusi98/SimPedals/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/PatRusi98/SimPedals?include_prereleases)](https://github.com/PatRusi98/SimPedals/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A portable Windows app that makes sim-racing pedals fully tunable in games. Think of it as a better DIView: it shows the raw values of every HID game controller axis live, lets you set raw min/max and a response curve per axis, lets you rename devices and axes, and tells identical DIY boards apart by the USB port they are plugged into.
 
 SimPedals is not affiliated with Logitech or the DIView tool.
@@ -29,7 +33,7 @@ SimPedals itself needs no administrator rights. You can install vJoy and HidHide
 
 ## Quick start
 
-1. Download `SimPedals-<version>-win-x64.zip` from the Releases page, unzip it anywhere, and run `SimPedals.exe`.
+1. Download `SimPedals-<version>-win-x64.exe` (or the `.zip` with the same exe) from the [Releases page](https://github.com/PatRusi98/SimPedals/releases), put it in its own folder, and run it. It creates a `Settings` folder next to itself.
 2. Open **Devices** and turn on **Use in games via SimPedals** for your pedals. New devices start with it off.
 3. Tune raw min/max and the curve for each axis on the dashboard.
 4. Press **Save**. This activates the output and hides the physical devices from games.
@@ -63,6 +67,12 @@ HidHide hides devices persistently, also while SimPedals is closed. If you want 
 - Open the **HidHide Configuration Client**, go to the **Devices** tab, and uncheck the pedals (or turn hiding off), or
 - In SimPedals, open **Devices** and press **Unhide all devices**.
 
+## Status and tested hardware
+
+SimPedals is an early pre-release (0.x). It has been verified end to end with a **Fanatec CSL Pedals LCK** on Windows 11 with vJoy 2.2.2.0 and HidHide 1.5.230. Other pedals that show up as standard HID game controllers should work the same way; reports about other hardware (especially DIY boards) are very welcome, see [Contributing](CONTRIBUTING.md).
+
+Games that read controllers through the old WinMM API see at most six axes of the vJoy device. SimPedals keeps each input on its own vJoy axis when it can (X, Y and Z come first), which covers typical three-pedal sets.
+
 ## Troubleshooting
 
 - **Windows SmartScreen warns about SimPedals.exe**: the exe is not code-signed yet. Choose "More info" and "Run anyway" if you trust the download. You can verify it against the SHA-256 shown in the release notes.
@@ -83,6 +93,14 @@ dotnet publish src/SimPedals.App -p:PublishProfile=win-x64
 The publish profile (`src/SimPedals.App/Properties/PublishProfiles/win-x64.pubxml`) produces a self-contained single-file `SimPedals.exe` in `src/SimPedals.App/bin/publish/win-x64/`.
 
 Tests that need hardware skip themselves when no devices are present.
+
+## Contributing
+
+Bug reports, hardware reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md); security problems go through [SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Acknowledgements
+
+SimPedals builds on [vJoy](https://github.com/BrunnerInnovation/vJoy) (Brunner Innovation) and [HidHide](https://github.com/nefarius/HidHide) (Nefarius Software Solutions); neither project is affiliated with SimPedals.
 
 ## License
 

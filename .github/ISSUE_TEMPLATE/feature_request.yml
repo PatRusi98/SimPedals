@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an idea or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the problem or the situation (pedal type, game, setup) rather than only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How could SimPedals help?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Workarounds or alternatives you tried
