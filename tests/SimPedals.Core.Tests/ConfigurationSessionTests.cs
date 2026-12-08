@@ -93,6 +93,52 @@ public sealed class ConfigurationSessionTests : IDisposable
     }
 
     [Fact]
+    public void Save_KeepsRenameDoneThroughProfileManager()
+    {
+        _input.Connect(Device(A));
+        Seed(Devices((A, true)), (A, Range1000, V1X));
+        var session = NewSession();
+        _profiles.Rename(_profiles.Default.Id, "Renamed");
+
+        session.UpdateProfile(p => WithTuning(p, A, new AxisTuning(500, 1000, ResponseCurve.Linear)));
+        session.Save();
+
+        var reloaded = new ProfileManager(_store).Default;
+        Assert.Equal("Renamed", reloaded.Name);
+        Assert.Equal(500, reloaded.Axes[Key(A)].Tuning.RawMin);
+        Assert.Equal("Renamed", session.SavedProfile.Name);
+        Assert.Equal("Renamed", session.WorkingProfile.Name);
+    }
+
+    [Fact]
+    public void SwitchProfile_ReadsProfileFreshFromManager()
+    {
+        var other = _profiles.Create("Other");
+        var session = NewSession();
+        _profiles.Rename(other.Id, "Renamed");
+
+        session.SwitchProfile(other.Id);
+
+        Assert.Equal("Renamed", session.SavedProfile.Name);
+    }
+
+    [Fact]
+    public void HidingAnAxis_ViaSave_WritesItsSafeValueOnce()
+    {
+        _input.Connect(Device(A));
+        Seed(Devices((A, true)), (A, Range1000, V1X));
+        var session = NewSession();
+        _input.RaiseSample(A, Ax, 800);
+        _vjoy.Clear();
+
+        session.UpdateGlobal(g => WithDevice(g, A, d => d with { Axes = d.Axes.SetItem(Ax, new AxisSettings(null, Hidden: true)) }));
+        session.Save();
+        _input.RaiseSample(A, Ax, 900);
+
+        Assert.Equal([0.0], _vjoy.ValuesOf(V1X));
+    }
+
+    [Fact]
     public void Save_CallsHiderOnlyWhenUseInGamesSetChanges()
     {
         _input.Connect(Device(A));

@@ -102,6 +102,9 @@ public sealed class ConfigurationSession
             savedBefore = _savedGlobal;
         }
 
+        // Keep a rename done through ProfileManager.Rename while this session held the profile.
+        working = working with { Name = _profiles.Profiles.First(p => p.Id == working.Id).Name };
+
         var connected = _input.Devices;
         var profile = VJoyAssigner.AssignMissing(working, global, connected);
         int requiredVJoyDevices = VJoyAssigner.RequiredVJoyDevices(profile);

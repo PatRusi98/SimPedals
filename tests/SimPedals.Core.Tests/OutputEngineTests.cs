@@ -208,6 +208,40 @@ public sealed class OutputEngineTests
     }
 
     [Fact]
+    public void HiddenAxisWithStaleTarget_IsNotFed()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        _input.SetRaw(A, Ax, 500);
+
+        engine.Apply(Hiding(Global((A, true)), A, Ax), ProfileOf((A, Ax, Range1000, V1X), (A, Ay, Range1000, V1Y)));
+        _input.RaiseSample(A, Ax, 700);
+        _input.Disconnect(A);
+        engine.Shutdown();
+
+        Assert.Empty(_vjoy.ValuesOf(V1X));
+        Assert.NotEmpty(_vjoy.ValuesOf(V1Y));
+    }
+
+    [Fact]
+    public void HidingAnAxis_WritesItsSafeValueOnce_ThenIgnoresSamples()
+    {
+        var curve = ResponseCurve.Create([new(0, 0.1), new(1, 1)]);
+        var profile = ProfileOf((A, Ax, new AxisTuning(0, 1000, curve), V1X));
+        var engine = new OutputEngine(_input, _vjoy);
+        engine.Apply(Global((A, true)), profile);
+        _input.RaiseSample(A, Ax, 800);
+        _vjoy.Clear();
+
+        var hidden = Hiding(Global((A, true)), A, Ax);
+        engine.Apply(hidden, profile);
+        engine.Apply(hidden, profile);
+        _input.RaiseSample(A, Ax, 900);
+
+        Assert.Equal(0.1, Assert.Single(_vjoy.ValuesOf(V1X)), 12);
+        Assert.Equal([1u], _vjoy.RelinquishCalls);
+    }
+
+    [Fact]
     public void AcquireFailure_TargetsOnThatDeviceAreNotFed()
     {
         _vjoy.FailAcquire.Add(2);
@@ -280,6 +314,14 @@ public sealed class OutputEngineTests
         Devices = devices.ToImmutableDictionary(
             d => d.Key,
             d => new DeviceSettings(null, d.UseInGames, ImmutableDictionary<string, AxisSettings>.Empty, null, null)),
+    };
+
+    internal static GlobalSettings Hiding(GlobalSettings global, string deviceKey, string axisKey) => global with
+    {
+        Devices = global.Devices.SetItem(deviceKey, global.Devices[deviceKey] with
+        {
+            Axes = global.Devices[deviceKey].Axes.SetItem(axisKey, new AxisSettings(null, Hidden: true)),
+        }),
     };
 
     internal static Profile ProfileOf(params (string Device, string Axis, AxisTuning Tuning, VJoyTarget? Target)[] axes) =>

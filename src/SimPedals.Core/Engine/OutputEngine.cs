@@ -161,7 +161,7 @@ public sealed class OutputEngine : IDisposable
 
         public IReadOnlySet<uint> DeviceIds { get; }
 
-        /// <summary>Axes with a target whose device is used in games.</summary>
+        /// <summary>Axes with a target whose device is used in games and that are not hidden.</summary>
         public static Snapshot Build(GlobalSettings global, Profile profile)
         {
             var routes = new Dictionary<(string, string), Route>();
@@ -171,9 +171,11 @@ public sealed class OutputEngine : IDisposable
                 int split = key.LastIndexOf('|');
                 if (split < 0) continue;
                 var deviceKey = key[..split];
+                var axisKey = key[(split + 1)..];
                 if (!global.Devices.TryGetValue(deviceKey, out var device) || !device.UseInGames) continue;
+                if (device.Axes.TryGetValue(axisKey, out var axis) && axis.Hidden) continue;
 
-                routes[(deviceKey, key[(split + 1)..])] = new Route(target, entry.Tuning, entry.Tuning.Curve.Evaluate(0));
+                routes[(deviceKey, axisKey)] = new Route(target, entry.Tuning, entry.Tuning.Curve.Evaluate(0));
             }
             return new Snapshot(routes);
         }
