@@ -179,4 +179,50 @@ public sealed class ProfileManagerTests : IDisposable
         Assert.Throws<KeyNotFoundException>(() => pm.Update(ghost));
         Assert.Single(new ProfileManager(Store()).Profiles);
     }
+
+    [Fact]
+    public void UnreadableGlobal_CtorThrowsAndGlobalUntouched()
+    {
+        var store = Store();
+        var pm = new ProfileManager(store);
+        var other = pm.Create("Other");
+        pm.SetDefault(other.Id);
+        var globalPath = Path.Combine(store.Directory, "global.json");
+        var before = File.ReadAllBytes(globalPath);
+
+        using (new FileStream(globalPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<SettingsUnavailableException>(() => new ProfileManager(Store()));
+
+        Assert.Equal(before, File.ReadAllBytes(globalPath));
+    }
+
+    [Fact]
+    public void UnreadableProfile_CtorThrowsAndWritesNothing()
+    {
+        var store = Store();
+        var pm = new ProfileManager(store);
+        var globalPath = Path.Combine(store.Directory, "global.json");
+        var profilePath = Path.Combine(store.Directory, "profiles", pm.Default.Id + ".json");
+        var before = File.ReadAllBytes(globalPath);
+
+        using (new FileStream(profilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<SettingsUnavailableException>(() => new ProfileManager(Store()));
+
+        Assert.Equal(before, File.ReadAllBytes(globalPath));
+        Assert.Single(Directory.GetFiles(Path.Combine(store.Directory, "profiles"), "*.json"));
+    }
+
+    [Fact]
+    public void CorruptGlobalWithFailedBackup_CtorThrowsAndFileUnchanged()
+    {
+        var store = Store();
+        new ProfileManager(store);
+        var globalPath = Path.Combine(store.Directory, "global.json");
+        File.WriteAllText(globalPath, "{not json");
+
+        using (new FileStream(globalPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Throws<SettingsUnavailableException>(() => new ProfileManager(Store()));
+
+        Assert.Equal("{not json", File.ReadAllText(globalPath));
+    }
 }

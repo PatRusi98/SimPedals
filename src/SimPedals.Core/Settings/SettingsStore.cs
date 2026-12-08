@@ -10,6 +10,7 @@ namespace SimPedals.Core.Settings;
 /// JSON persistence: <c>global.json</c> and <c>profiles\&lt;guid&gt;.json</c> under <see cref="Directory"/>.
 /// Prefers <c>&lt;exeDir&gt;\Settings</c>, falling back to <c>&lt;localAppData&gt;\SimPedals</c> when not writable.
 /// Corrupt or newer-schema files are renamed to <c>*.bad-&lt;timestamp&gt;.json</c> and defaults are used.
+/// Files that exist but cannot be read (or backed up) throw <see cref="SettingsUnavailableException"/>.
 /// </summary>
 public sealed class SettingsStore
 {
@@ -75,7 +76,7 @@ public sealed class SettingsStore
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new GlobalSettings(); // unreadable: use defaults, leave the file alone
+            throw new SettingsUnavailableException(path, e); // exists but unreadable: never fall back to defaults
         }
     }
 
@@ -105,7 +106,7 @@ public sealed class SettingsStore
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                // Unreadable: skip, leave the file alone.
+                throw new SettingsUnavailableException(file, e);
             }
         }
         return result;
@@ -141,7 +142,10 @@ public sealed class SettingsStore
         if (File.Exists(path)) File.Delete(path);
     }
 
-    /// <summary>Renames a corrupt file to a unique .bad- name; leaves it in place if that fails (never throws on IO errors).</summary>
+    /// <summary>
+    /// Renames a corrupt file to a unique .bad- name. If that fails the corrupt file stays in place and
+    /// <see cref="SettingsUnavailableException"/> is thrown so nothing overwrites it.
+    /// </summary>
     private void BackupCorrupt(string path)
     {
         try
@@ -154,7 +158,7 @@ public sealed class SettingsStore
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // Leave the original in place; the caller continues with defaults / skips the file.
+            throw new SettingsUnavailableException(path, e);
         }
     }
 

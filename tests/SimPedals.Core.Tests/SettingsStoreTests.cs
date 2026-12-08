@@ -261,7 +261,7 @@ public sealed class SettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void LockedCorruptFile_DoesNotThrowAndStaysInPlace()
+    public void LockedCorruptFile_BackupFails_ThrowsUnavailableAndStaysInPlace()
     {
         var store = Store();
         var path = Path.Combine(SettingsDir, "global.json");
@@ -269,28 +269,50 @@ public sealed class SettingsStoreTests : IDisposable
 
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            var g = store.LoadGlobal();
-            Assert.Empty(g.Devices);
+            var ex = Assert.Throws<SettingsUnavailableException>(() => store.LoadGlobal());
+            Assert.Equal(path, ex.Path);
         }
 
-        Assert.True(File.Exists(path));
+        Assert.Equal("{not json", File.ReadAllText(path));
         Assert.Empty(Directory.GetFiles(SettingsDir, "global.bad-*.json"));
     }
 
     [Fact]
-    public void LockedCorruptProfile_IsSkippedWithoutThrowing()
+    public void UnreadableGlobal_ThrowsUnavailable()
     {
         var store = Store();
-        var good = SampleProfile("good");
-        store.SaveProfile(good);
+        var path = Path.Combine(SettingsDir, "global.json");
+        store.SaveGlobal(new GlobalSettings());
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<SettingsUnavailableException>(() => store.LoadGlobal());
+    }
+
+    [Fact]
+    public void LockedCorruptProfile_BackupFails_ThrowsUnavailable()
+    {
+        var store = Store();
         var badPath = Path.Combine(SettingsDir, "profiles", Guid.NewGuid() + ".json");
         File.WriteAllText(badPath, "garbage");
 
         using (new FileStream(badPath, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            Assert.Equal(good.Id, Assert.Single(store.LoadProfiles()).Id);
+            var ex = Assert.Throws<SettingsUnavailableException>(() => store.LoadProfiles());
+            Assert.Equal(badPath, ex.Path);
         }
-        Assert.True(File.Exists(badPath));
+        Assert.Equal("garbage", File.ReadAllText(badPath));
+    }
+
+    [Fact]
+    public void UnreadableProfile_ThrowsUnavailable()
+    {
+        var store = Store();
+        var p = SampleProfile();
+        store.SaveProfile(p);
+        var path = Path.Combine(SettingsDir, "profiles", p.Id + ".json");
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<SettingsUnavailableException>(() => store.LoadProfiles());
     }
 
     [Fact]
