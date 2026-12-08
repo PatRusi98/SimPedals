@@ -66,6 +66,7 @@ public sealed class SettingsStoreTests : IDisposable
                     group.Id, @"HID\VID_1&PID_2\7")),
             Groups = [group],
             HiddenByUs = [@"HID\VID_1&PID_2\7"],
+            RegisteredAppPath = @"C:\Sim Pedals\SimPedals.exe",
         };
         var store = Store();
         store.SaveGlobal(g);
@@ -80,6 +81,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(new AxisSettings("Brake", true), d.Axes["Y"]);
         Assert.Equal(group, Assert.Single(l.Groups));
         Assert.Equal(@"HID\VID_1&PID_2\7", Assert.Single(l.HiddenByUs));
+        Assert.Equal(@"C:\Sim Pedals\SimPedals.exe", l.RegisteredAppPath);
     }
 
     [Fact]

@@ -8,12 +8,12 @@ public sealed class FakeDeviceHider : IDeviceHider
     public bool IsAvailable { get; set; } = true;
     public HideResult Result { get; set; } = HideResult.Applied;
 
-    public List<(IReadOnlyCollection<string> PreviouslyHidden, IReadOnlyCollection<string> Desired)> ApplyCalls { get; } = [];
+    public List<(IReadOnlyCollection<string> PreviouslyHidden, IReadOnlyCollection<string> Desired, bool ForceRegister)> ApplyCalls { get; } = [];
     public List<IReadOnlyCollection<string>> UnhideAllCalls { get; } = [];
 
-    public HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired)
+    public HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired, bool forceRegister)
     {
-        ApplyCalls.Add(([.. previouslyHidden], [.. desired]));
+        ApplyCalls.Add(([.. previouslyHidden], [.. desired], forceRegister));
         return Result;
     }
 

@@ -11,7 +11,7 @@ internal sealed class BlockingDeviceHider : IDeviceHider
 
     public bool IsAvailable => true;
 
-    public HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired)
+    public HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired, bool forceRegister)
     {
         CallingThreadId = Environment.CurrentManagedThreadId;
         Entered.Set();

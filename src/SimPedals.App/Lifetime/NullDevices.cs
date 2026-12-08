@@ -28,7 +28,8 @@ public sealed class NullDeviceHider : IDeviceHider
 
     public bool IsAvailable => false;
 
-    public HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired) => HideResult.NotInstalled;
+    public HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired, bool forceRegister) =>
+        HideResult.NotInstalled;
 
     public HideResult UnhideAll(IReadOnlyCollection<string> hiddenByUs) => HideResult.NotInstalled;
 }

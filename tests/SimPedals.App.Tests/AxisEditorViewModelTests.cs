@@ -40,7 +40,7 @@ public sealed class AxisEditorViewModelTests : IDisposable
         var profiles = new ProfileManager(store);
         foreach (var d in devices) _input.Connect(d);
         _engine = new OutputEngine(_input, _vjoy);
-        var session = new ConfigurationSession(profiles, store, _engine, new FakeDeviceHider(), _input);
+        var session = new ConfigurationSession(profiles, store, _engine, new FakeDeviceHider(), _input, @"C:\SimPedals\SimPedals.exe");
         var dispatcher = new InlineDispatcher();
         var dashboard = new DashboardViewModel(session, _input, dispatcher, _time);
         return (new AxisEditorViewModel(dashboard, dispatcher), dashboard, session);

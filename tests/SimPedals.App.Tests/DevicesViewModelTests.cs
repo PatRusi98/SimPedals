@@ -81,7 +81,7 @@ public sealed partial class DevicesViewModelTests : IDisposable
         var profiles = new ProfileManager(store);
         foreach (var d in devices) _input.Connect(d);
         _engine = new OutputEngine(_input, new FakeVJoyOutput());
-        var session = new ConfigurationSession(profiles, store, _engine, _blocking is null ? _hider : _blocking, _input);
+        var session = new ConfigurationSession(profiles, store, _engine, _blocking is null ? _hider : _blocking, _input, @"C:\SimPedals\SimPedals.exe");
         var dispatcher = new InlineDispatcher();
         var main = new MainViewModel(session, profiles, _dialogs, dispatcher,
             new DashboardViewModel(session, _input, dispatcher), DependencyStatus.NotInstalled, DependencyStatus.NotInstalled);

@@ -60,7 +60,7 @@ public partial class App : System.Windows.Application
         _engine = new OutputEngine(_input, vjoy is not null ? vjoy : NullVJoyOutput.Instance);
         _engine.Applied += () => _safeState?.Write(_engine.CurrentSafeValues);
 
-        var loaded = SettingsLoader.Load(() => LoadSettings(hider), dialogs);
+        var loaded = SettingsLoader.Load(() => LoadSettings(hider, exePath), dialogs);
         if (loaded is null)
         {
             _exiting = true;
@@ -103,14 +103,14 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>Settings, profiles, runtime safe-state file and session; repeated on Retry after <see cref="SettingsUnavailableException"/>.</summary>
-    private LoadedSettings LoadSettings(IDeviceHider hider)
+    private LoadedSettings LoadSettings(IDeviceHider hider, string exePath)
     {
         var store = new SettingsStore(AppContext.BaseDirectory, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
         var profiles = new ProfileManager(store);
         var safeState = new SafeStateFile(store.Directory, Environment.ProcessId);
         safeState.Reset();
         _safeState = safeState; // the session applies the saved configuration on construction: persist those safe values
-        var session = new ConfigurationSession(profiles, store, _engine!, hider, _input!);
+        var session = new ConfigurationSession(profiles, store, _engine!, hider, _input!, exePath);
         return new LoadedSettings(store, profiles, session, safeState);
     }
 

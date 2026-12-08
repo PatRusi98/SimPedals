@@ -15,6 +15,8 @@ public sealed class ConfigurationSessionTests : IDisposable
 
     private static readonly VJoyTarget V1X = new(1, VJoyAxis.X);
     private static readonly VJoyTarget V1Y = new(1, VJoyAxis.Y);
+    private const string AppPath = @"C:\Games\SimPedals\SimPedals.exe";
+
     private static readonly AxisTuning Range1000 = new(0, 1000, ResponseCurve.Linear);
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), "SimPedalsTests-" + Guid.NewGuid().ToString("N"));
@@ -224,6 +226,111 @@ public sealed class ConfigurationSessionTests : IDisposable
         Assert.Empty(call.PreviouslyHidden);
         Assert.Equal([InstanceOf(A)], call.Desired);
         Assert.Equal(HideResult.Applied, enabled.Hide);
+    }
+
+    [Fact]
+    public void Save_Hiding_RecordsTheRegisteredAppPath()
+    {
+        _input.Connect(Device(A));
+        Seed(Devices((A, false)));
+        var session = NewSession();
+
+        session.UpdateGlobal(g => WithDevice(g, A, d => d with { UseInGames = true }));
+        session.Save();
+
+        Assert.Equal(AppPath, _store.LoadGlobal().RegisteredAppPath);
+        Assert.Equal(AppPath, session.SavedGlobal.RegisteredAppPath);
+    }
+
+    [Fact]
+    public void Save_ExeMoved_RegistersTheNewPath_EvenIfTheHiddenSetIsUnchanged()
+    {
+        _input.Connect(Device(A));
+        SeedHidden([A], registeredAppPath: @"D:\Old place\SimPedals.exe");
+        var session = NewSession();
+
+        var result = session.Save();
+
+        var call = Assert.Single(_hider.ApplyCalls);
+        Assert.True(call.ForceRegister);
+        Assert.Equal([InstanceOf(A)], call.PreviouslyHidden);
+        Assert.Equal([InstanceOf(A)], call.Desired);
+        Assert.Equal(HideResult.Applied, result.Hide);
+        Assert.Equal(AppPath, _store.LoadGlobal().RegisteredAppPath);
+
+        session.Save();
+        Assert.Single(_hider.ApplyCalls);
+    }
+
+    [Fact]
+    public void Save_SettingsWithoutRegisteredPath_RegistersOnce()
+    {
+        _input.Connect(Device(A));
+        SeedHidden([A], registeredAppPath: null);
+        var session = NewSession();
+
+        session.Save();
+        session.Save();
+
+        Assert.True(Assert.Single(_hider.ApplyCalls).ForceRegister);
+        Assert.Equal(AppPath, _store.LoadGlobal().RegisteredAppPath);
+    }
+
+    [Fact]
+    public void Save_SamePath_IgnoringCase_DoesNotRegisterAgain()
+    {
+        _input.Connect(Device(A));
+        SeedHidden([A], registeredAppPath: AppPath.ToUpperInvariant());
+        var session = NewSession();
+
+        Assert.Equal(HideResult.Unchanged, session.Save().Hide);
+        Assert.Empty(_hider.ApplyCalls);
+    }
+
+    [Fact]
+    public void Save_NothingHidden_DoesNotRegister()
+    {
+        _input.Connect(Device(A));
+        Seed(Devices((A, false)));
+        var session = NewSession();
+
+        session.Save();
+
+        Assert.Empty(_hider.ApplyCalls);
+        Assert.Null(_store.LoadGlobal().RegisteredAppPath);
+    }
+
+    [Fact]
+    public void Save_HidHideNotInstalled_DoesNotTryToRegister()
+    {
+        _input.Connect(Device(A));
+        SeedHidden([A], registeredAppPath: null);
+        _hider.IsAvailable = false;
+        _hider.Result = HideResult.NotInstalled;
+        var session = NewSession();
+
+        Assert.Equal(HideResult.Unchanged, session.Save().Hide);
+        Assert.Empty(_hider.ApplyCalls);
+    }
+
+    [Fact]
+    public void Save_RegistrationDeclined_IsNotAskedAgainUntilRestart()
+    {
+        _input.Connect(Device(A));
+        SeedHidden([A], registeredAppPath: @"D:\Old place\SimPedals.exe");
+        _hider.Result = HideResult.Declined;
+        var session = NewSession();
+
+        Assert.Equal(HideResult.Declined, session.Save().Hide);
+        session.Save();
+
+        Assert.Single(_hider.ApplyCalls);
+        Assert.Equal(@"D:\Old place\SimPedals.exe", _store.LoadGlobal().RegisteredAppPath);
+
+        _hider.Result = HideResult.Applied;
+        NewSession().Save(); // next start asks again
+        Assert.Equal(2, _hider.ApplyCalls.Count);
+        Assert.Equal(AppPath, _store.LoadGlobal().RegisteredAppPath);
     }
 
     [Fact]
@@ -452,7 +559,7 @@ public sealed class ConfigurationSessionTests : IDisposable
     }
 
     private ConfigurationSession NewSession() =>
-        new(_profiles, _store, new OutputEngine(_input, _vjoy), _hider, _input);
+        new(_profiles, _store, new OutputEngine(_input, _vjoy), _hider, _input, AppPath);
 
     private void Seed(ImmutableDictionary<string, DeviceSettings> devices, params (string Device, AxisTuning Tuning, VJoyTarget? Target)[] axes)
     {
@@ -460,7 +567,19 @@ public sealed class ConfigurationSessionTests : IDisposable
         {
             Axes = axes.ToImmutableDictionary(a => Key(a.Device), a => new AxisProfileEntry(a.Tuning, a.Target)),
         });
-        _store.SaveGlobal(_store.LoadGlobal() with { Devices = devices });
+        // As a previous Save leaves them: when devices are hidden, this exe was registered with HidHide.
+        _store.SaveGlobal(_store.LoadGlobal() with { Devices = devices, RegisteredAppPath = devices.Values.Any(d => d.UseInGames) ? AppPath : null });
+    }
+
+    /// <summary>Devices used in games and hidden by an earlier Save, registered with <paramref name="registeredAppPath"/>.</summary>
+    private void SeedHidden(string[] keys, string? registeredAppPath)
+    {
+        Seed(Devices([.. keys.Select(k => (k, true))]));
+        _store.SaveGlobal(_store.LoadGlobal() with
+        {
+            HiddenByUs = [.. keys.Select(InstanceOf)],
+            RegisteredAppPath = registeredAppPath,
+        });
     }
 
     private string GlobalPath => Path.Combine(_store.Directory, "global.json");

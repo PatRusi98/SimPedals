@@ -72,8 +72,20 @@ public class HidHideCliTests
     {
         var hider = Create((_, _) => throw new InvalidOperationException("must not run"));
 
-        Assert.Equal(HideResult.Unchanged, hider.ApplyHiddenSet(["a", "B"], ["b", "A"]));
-        Assert.Equal(HideResult.Unchanged, hider.ApplyHiddenSet([], []));
+        Assert.Equal(HideResult.Unchanged, hider.ApplyHiddenSet(["a", "B"], ["b", "A"], forceRegister: false));
+        Assert.Equal(HideResult.Unchanged, hider.ApplyHiddenSet([], [], forceRegister: false));
+    }
+
+    [Fact]
+    public void ApplyHiddenSet_SameSet_ForceRegister_RegistersTheAppWithoutChangingDevices()
+    {
+        var calls = new List<(string Exe, string Args)>();
+        var hider = Create((exe, args) => { calls.Add((exe, args)); return 0; });
+
+        var result = hider.ApplyHiddenSet(["A"], ["a"], forceRegister: true);
+
+        Assert.Equal(HideResult.Applied, result);
+        Assert.Equal([(Cli, $"--app-reg \"{App}\" --cloak-on")], calls);
     }
 
     [Fact]
@@ -82,7 +94,7 @@ public class HidHideCliTests
         var calls = new List<(string Exe, string Args)>();
         var hider = Create((exe, args) => { calls.Add((exe, args)); return 0; });
 
-        var result = hider.ApplyHiddenSet(["A"], ["B"]);
+        var result = hider.ApplyHiddenSet(["A"], ["B"], forceRegister: false);
 
         Assert.Equal(HideResult.Applied, result);
         Assert.Equal([(Cli, HidHideCli.BuildApplyArguments(["A"], ["B"], App))], calls);
@@ -95,13 +107,13 @@ public class HidHideCliTests
     [InlineData(-5, HideResult.Failed)]
     public void ApplyHiddenSet_MapsExitCode(int? exitCode, HideResult expected)
     {
-        Assert.Equal(expected, Create((_, _) => exitCode).ApplyHiddenSet([], ["A"]));
+        Assert.Equal(expected, Create((_, _) => exitCode).ApplyHiddenSet([], ["A"], forceRegister: false));
     }
 
     [Fact]
     public void ApplyHiddenSet_RunnerThrows_IsFailed()
     {
-        Assert.Equal(HideResult.Failed, Create((_, _) => throw new System.ComponentModel.Win32Exception(2)).ApplyHiddenSet([], ["A"]));
+        Assert.Equal(HideResult.Failed, Create((_, _) => throw new System.ComponentModel.Win32Exception(2)).ApplyHiddenSet([], ["A"], forceRegister: false));
     }
 
     [Fact]
@@ -109,7 +121,7 @@ public class HidHideCliTests
     {
         var hider = Create((_, _) => throw new InvalidOperationException("must not run"));
 
-        Assert.Equal(HideResult.Failed, hider.ApplyHiddenSet([], ["bad\"id"]));
+        Assert.Equal(HideResult.Failed, hider.ApplyHiddenSet([], ["bad\"id"], forceRegister: false));
     }
 
     [Fact]

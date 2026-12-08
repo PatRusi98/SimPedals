@@ -22,6 +22,7 @@ public sealed class ConfigurationSession
     private readonly OutputEngine _engine;
     private readonly IDeviceHider _hider;
     private readonly IHidInput _input;
+    private readonly string _appPath;
     private readonly object _sync = new();
     private readonly ConcurrentDictionary<string, string> _seenInstanceIds = new(StringComparer.Ordinal);
 
@@ -37,9 +38,15 @@ public sealed class ConfigurationSession
     /// </summary>
     private HashSet<string> _hiddenBaseline;
 
+    /// <summary>This session already asked HidHide to register the moved exe (whatever the outcome).</summary>
+    private bool _registrationAttempted;
+
     /// <summary>Loads the default profile and global settings and applies them to the engine as they are on disk.</summary>
-    public ConfigurationSession(ProfileManager profiles, SettingsStore store, OutputEngine engine, IDeviceHider hider, IHidInput input)
+    /// <param name="appPath">Full path of the running SimPedals.exe (registered on HidHide's allow-list).</param>
+    public ConfigurationSession(ProfileManager profiles, SettingsStore store, OutputEngine engine, IDeviceHider hider, IHidInput input, string appPath)
     {
+        ArgumentException.ThrowIfNullOrEmpty(appPath);
+        _appPath = appPath;
         _profiles = profiles ?? throw new ArgumentNullException(nameof(profiles));
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _engine = engine ?? throw new ArgumentNullException(nameof(engine));
@@ -99,7 +106,9 @@ public sealed class ConfigurationSession
     /// <summary>
     /// Assigns missing vJoy targets, persists profile and global settings, applies them to the engine and,
     /// only if the hidden set changed since the last save (a device's "Use in games" switch changed, or a used
-    /// device reconnected with a new instance id), updates the hidden device set. If persisting fails or the
+    /// device reconnected with a new instance id), updates the hidden device set. Devices are also re-applied, once
+    /// per session, when devices are hidden but this exe is not the one last registered on HidHide's allow-list
+    /// (<see cref="GlobalSettings.RegisteredAppPath"/>; the portable exe was moved). If persisting fails or the
     /// profile no longer exists, nothing is applied and the session stays dirty.
     /// </summary>
     public SaveResult Save()
@@ -142,16 +151,26 @@ public sealed class ConfigurationSession
 
         var hide = HideResult.Unchanged;
         var desired = DesiredHiddenSet(global, connected);
-        if (!_hiddenBaseline.SetEquals(desired))
+        bool setChanged = !_hiddenBaseline.SetEquals(desired);
+        bool register = desired.Count > 0 && !_registrationAttempted && _hider.IsAvailable
+            && !string.Equals(savedBefore.RegisteredAppPath, _appPath, StringComparison.OrdinalIgnoreCase);
+        if (setChanged || register)
         {
-            hide = _hider.ApplyHiddenSet(savedBefore.HiddenByUs, desired);
+            hide = _hider.ApplyHiddenSet(savedBefore.HiddenByUs, desired, forceRegister: register);
             if (hide is HideResult.Applied or HideResult.Unchanged)
             {
-                global = global with { HiddenByUs = [.. desired] };
+                global = global with
+                {
+                    HiddenByUs = [.. desired],
+                    // Every run of the hider registers this exe; Unchanged means nothing ran.
+                    RegisteredAppPath = hide == HideResult.Applied ? _appPath : global.RegisteredAppPath,
+                };
                 TrySaveGlobal(global);
             }
-            // Also after Declined/Failed: the next Save does not ask again unless the set changes again.
+            // Also after Declined/Failed: the next Save does not ask again unless the set changes again
+            // (or, for a moved exe, until SimPedals is started again).
             _hiddenBaseline = desired.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _registrationAttempted |= register;
         }
 
         lock (_sync)

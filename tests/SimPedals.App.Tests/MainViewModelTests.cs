@@ -37,7 +37,7 @@ public sealed class MainViewModelTests : IDisposable
     private (MainViewModel Vm, ConfigurationSession Session) Create(IDeviceHider? hider = null)
     {
         _engine = new OutputEngine(_input, _vjoy);
-        var session = new ConfigurationSession(_profiles, _store, _engine, hider ?? new FakeDeviceHider(), _input);
+        var session = new ConfigurationSession(_profiles, _store, _engine, hider ?? new FakeDeviceHider(), _input, @"C:\SimPedals\SimPedals.exe");
         var dispatcher = new InlineDispatcher();
         var vm = new MainViewModel(session, _profiles, _dialogs, dispatcher, new DashboardViewModel(session, _input, dispatcher, _time),
             DependencyStatus.Installed, DependencyStatus.NotInstalled, _time);

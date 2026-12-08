@@ -40,7 +40,7 @@ public sealed class DashboardViewModelTests : IDisposable
         var profiles = new ProfileManager(store);
         foreach (var d in devices) _input.Connect(d);
         _engine = new OutputEngine(_input, new FakeVJoyOutput());
-        var session = new ConfigurationSession(profiles, store, _engine, new FakeDeviceHider(), _input);
+        var session = new ConfigurationSession(profiles, store, _engine, new FakeDeviceHider(), _input, @"C:\SimPedals\SimPedals.exe");
         return (new DashboardViewModel(session, _input, _dispatcher, _time), session);
     }
 

@@ -54,11 +54,11 @@ public sealed class HidHideCli : IDeviceHider
 
     public bool IsAvailable => true; // an instance exists only when the CLI was found
 
-    public HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired)
+    public HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired, bool forceRegister)
     {
         ArgumentNullException.ThrowIfNull(previouslyHidden);
         ArgumentNullException.ThrowIfNull(desired);
-        if (previouslyHidden.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(desired)) return HideResult.Unchanged;
+        if (!forceRegister && previouslyHidden.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(desired)) return HideResult.Unchanged;
         return Run(() => BuildApplyArguments(previouslyHidden, desired, _appPath));
     }
 

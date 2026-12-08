@@ -54,9 +54,12 @@ public interface IDeviceHider
 
     /// <summary>
     /// Makes <paramref name="desired"/> the set of device instance ids hidden by SimPedals: ids in
-    /// <paramref name="previouslyHidden"/> that are not desired are unhidden, desired ids are hidden.
+    /// <paramref name="previouslyHidden"/> that are not desired are unhidden, desired ids are hidden. Every change also
+    /// registers the running SimPedals.exe on HidHide's allow-list. When both sets are equal nothing runs
+    /// (<see cref="HideResult.Unchanged"/>) unless <paramref name="forceRegister"/> is set: then only the registration
+    /// runs (used when the exe was moved since it was last registered).
     /// </summary>
-    HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired);
+    HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired, bool forceRegister);
 
     /// <summary>Unhides every device instance id that SimPedals hid.</summary>
     HideResult UnhideAll(IReadOnlyCollection<string> hiddenByUs);

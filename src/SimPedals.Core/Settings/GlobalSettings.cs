@@ -28,4 +28,10 @@ public sealed record GlobalSettings
 
     /// <summary>Device instance ids that SimPedals itself hid via HidHide.</summary>
     public ImmutableList<string> HiddenByUs { get; init; } = ImmutableList<string>.Empty;
+
+    /// <summary>
+    /// Full path of the SimPedals.exe last registered on HidHide's allow-list (null if none yet). When the running exe
+    /// has another path and devices are hidden, the next Save registers it again.
+    /// </summary>
+    public string? RegisteredAppPath { get; init; }
 }
