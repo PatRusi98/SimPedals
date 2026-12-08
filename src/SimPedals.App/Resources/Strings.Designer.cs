@@ -522,5 +522,149 @@ namespace SimPedals.App.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to —.
+        /// </summary>
+        public static string NoValue {
+            get {
+                return ResourceManager.GetString("NoValue", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} — {1} / {2} → output.
+        /// </summary>
+        public static string EditorHeaderFormat {
+            get {
+                return ResourceManager.GetString("EditorHeaderFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to vJoy {0} · {1}.
+        /// </summary>
+        public static string VJoyTargetFormat {
+            get {
+                return ResourceManager.GetString("VJoyTargetFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Range.
+        /// </summary>
+        public static string RangeTitle {
+            get {
+                return ResourceManager.GetString("RangeTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Raw now.
+        /// </summary>
+        public static string RawNow {
+            get {
+                return ResourceManager.GetString("RawNow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Raw min.
+        /// </summary>
+        public static string RawMin {
+            get {
+                return ResourceManager.GetString("RawMin", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Raw max.
+        /// </summary>
+        public static string RawMax {
+            get {
+                return ResourceManager.GetString("RawMax", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Set min.
+        /// </summary>
+        public static string SetMin {
+            get {
+                return ResourceManager.GetString("SetMin", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Set max.
+        /// </summary>
+        public static string SetMax {
+            get {
+                return ResourceManager.GetString("SetMax", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Output now.
+        /// </summary>
+        public static string OutputNow {
+            get {
+                return ResourceManager.GetString("OutputNow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0:0} %.
+        /// </summary>
+        public static string PercentFormat {
+            get {
+                return ResourceManager.GetString("PercentFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Drag points · double-click to add/remove · presets: Linear · Progressive · Degressive · S-curve.
+        /// </summary>
+        public static string CurveHint {
+            get {
+                return ResourceManager.GetString("CurveHint", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Linear.
+        /// </summary>
+        public static string PresetLinear {
+            get {
+                return ResourceManager.GetString("PresetLinear", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Progressive.
+        /// </summary>
+        public static string PresetProgressive {
+            get {
+                return ResourceManager.GetString("PresetProgressive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Degressive.
+        /// </summary>
+        public static string PresetDegressive {
+            get {
+                return ResourceManager.GetString("PresetDegressive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to S-curve.
+        /// </summary>
+        public static string PresetSCurve {
+            get {
+                return ResourceManager.GetString("PresetSCurve", resourceCulture);
+            }
+        }
+        
     }
 }

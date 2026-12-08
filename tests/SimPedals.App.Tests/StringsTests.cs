@@ -31,4 +31,14 @@ public sealed class StringsTests
         Assert.Equal("Delete…", Strings.MenuDelete);
         Assert.Equal("New profile…", Strings.MenuNewProfile);
     }
+
+    [Fact]
+    public void EditorTexts()
+    {
+        Assert.Equal("Drag points · double-click to add/remove · presets: Linear · Progressive · Degressive · S-curve", Strings.CurveHint);
+        Assert.Equal(["Linear", "Progressive", "Degressive", "S-curve"],
+            [Strings.PresetLinear, Strings.PresetProgressive, Strings.PresetDegressive, Strings.PresetSCurve]);
+        Assert.Equal(["Range", "Raw now", "Raw min", "Raw max", "Output now", "Set min", "Set max"],
+            [Strings.RangeTitle, Strings.RawNow, Strings.RawMin, Strings.RawMax, Strings.OutputNow, Strings.SetMin, Strings.SetMax]);
+    }
 }

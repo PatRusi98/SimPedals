@@ -62,6 +62,11 @@ public sealed class DashboardViewModel : ObservableObject
 
     internal TimeProvider Time => _time;
 
+    internal IHidInput Input => _input;
+
+    /// <summary>Raised at the end of every <see cref="Refresh"/>, so the axis editor reads its live values on the same tick.</summary>
+    internal event Action? Refreshed;
+
     public ObservableCollection<DeviceBoxViewModel> Boxes { get; } = [];
 
     /// <summary>The axis the editor works on (click on a bar); the first axis when nothing was chosen.</summary>
@@ -100,6 +105,7 @@ public sealed class DashboardViewModel : ObservableObject
         {
             foreach (var axis in box.Axes) axis.Refresh(_input, _time, now);
         }
+        Refreshed?.Invoke();
     }
 
     /// <summary>Rebuilds boxes and bars from the connected devices and the working settings, reusing existing view models.</summary>

@@ -170,4 +170,52 @@ Details: {0}</value>
   <data name="NoVJoyAxis" xml:space="preserve">
     <value>—</value>
   </data>
+  <data name="NoValue" xml:space="preserve">
+    <value>—</value>
+  </data>
+  <data name="EditorHeaderFormat" xml:space="preserve">
+    <value>{0} — {1} / {2} → output</value>
+  </data>
+  <data name="VJoyTargetFormat" xml:space="preserve">
+    <value>vJoy {0} · {1}</value>
+  </data>
+  <data name="RangeTitle" xml:space="preserve">
+    <value>Range</value>
+  </data>
+  <data name="RawNow" xml:space="preserve">
+    <value>Raw now</value>
+  </data>
+  <data name="RawMin" xml:space="preserve">
+    <value>Raw min</value>
+  </data>
+  <data name="RawMax" xml:space="preserve">
+    <value>Raw max</value>
+  </data>
+  <data name="SetMin" xml:space="preserve">
+    <value>Set min</value>
+  </data>
+  <data name="SetMax" xml:space="preserve">
+    <value>Set max</value>
+  </data>
+  <data name="OutputNow" xml:space="preserve">
+    <value>Output now</value>
+  </data>
+  <data name="PercentFormat" xml:space="preserve">
+    <value>{0:0} %</value>
+  </data>
+  <data name="CurveHint" xml:space="preserve">
+    <value>Drag points · double-click to add/remove · presets: Linear · Progressive · Degressive · S-curve</value>
+  </data>
+  <data name="PresetLinear" xml:space="preserve">
+    <value>Linear</value>
+  </data>
+  <data name="PresetProgressive" xml:space="preserve">
+    <value>Progressive</value>
+  </data>
+  <data name="PresetDegressive" xml:space="preserve">
+    <value>Degressive</value>
+  </data>
+  <data name="PresetSCurve" xml:space="preserve">
+    <value>S-curve</value>
+  </data>
 </root>

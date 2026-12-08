@@ -10,7 +10,7 @@ namespace SimPedals.App.ViewModels;
 
 /// <summary>
 /// The main window: top bar (profiles, Save, unsaved indicator, dependency status), a banner for non-modal messages
-/// and the dashboard. Profile renames, creation, duplication, deletion and the default go through
+/// the dashboard and the axis editor. Profile renames, creation, duplication, deletion and the default go through
 /// <see cref="ProfileManager"/>; switching, saving and discarding through <see cref="ConfigurationSession"/>.
 /// </summary>
 /// <remarks>
@@ -54,6 +54,7 @@ public sealed class MainViewModel : ObservableObject
         _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         Dashboard = dashboard ?? throw new ArgumentNullException(nameof(dashboard));
+        Editor = new AxisEditorViewModel(dashboard, dispatcher);
         _time = time ?? TimeProvider.System;
         _vjoyStatus = vjoyStatus;
         _hidHideStatus = hidHideStatus;
@@ -146,6 +147,9 @@ public sealed class MainViewModel : ObservableObject
     public string HidHideStatusToolTip => StatusToolTip(HidHideStatus);
 
     public DashboardViewModel Dashboard { get; }
+
+    /// <summary>Editor of the dashboard's selected axis; disabled with the dashboard while a Save runs.</summary>
+    public AxisEditorViewModel Editor { get; }
 
     public IAsyncRelayCommand SaveCommand { get; }
     public IRelayCommand NewProfileCommand { get; }
