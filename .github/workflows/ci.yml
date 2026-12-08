@@ -1,0 +1,35 @@
+﻿name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build SimPedals.slnx -c Release
+
+      # Hardware tests skip themselves when no devices are present.
+      - name: Test
+        run: dotnet test --solution SimPedals.slnx -c Release --no-build
+
+      - name: Publish
+        run: >
+          dotnet publish src/SimPedals.App -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -o publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimPedals-win-x64
+          path: publish/SimPedals.exe
+          if-no-files-found: error
