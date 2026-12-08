@@ -1,0 +1,19 @@
+# Local tooling
+.superpowers/
+.remember/
+.vs/
+.idea/
+*.user
+
+# Build output
+bin/
+obj/
+publish/
+artifacts/
+TestResults/
+
+# Runtime settings next to the exe
+Settings/
+
+# Third-party binary used for reverse-engineering reference only (proprietary, do not publish)
+DIView.exe
