@@ -1,0 +1,57 @@
+using SimPedals.Core.Model;
+
+namespace SimPedals.Core.Engine;
+
+/// <summary>Physical HID input: connected devices, hot-plug events and raw axis values.</summary>
+public interface IHidInput : IDisposable
+{
+    /// <summary>Currently connected devices.</summary>
+    IReadOnlyList<DeviceInfo> Devices { get; }
+
+    /// <summary>A device was connected (also raised when a known device reconnects).</summary>
+    event Action<DeviceInfo>? DeviceConnected;
+
+    /// <summary>A device was disconnected; the argument is the device key.</summary>
+    event Action<string>? DeviceDisconnected;
+
+    /// <summary>
+    /// Raised on any axis value change, from reader threads. <see cref="GetRaw"/> already returns the
+    /// sample's value when this event is raised.
+    /// </summary>
+    event Action<AxisSample>? Sample;
+
+    /// <summary>Latest raw value of an axis, or null if none has been read yet.</summary>
+    int? GetRaw(string deviceKey, string axisKey);
+
+    void Start();
+}
+
+/// <summary>vJoy feeder.</summary>
+public interface IVJoyOutput
+{
+    bool IsAvailable { get; }
+
+    bool Acquire(uint deviceId);
+
+    /// <summary>Writes an output in [0,1]; the implementation scales it via <c>AxisTransform.ToVJoy</c>.</summary>
+    void SetAxis(VJoyTarget target, double output);
+
+    void Relinquish(uint deviceId);
+}
+
+/// <summary>Hides physical devices from games (HidHide). Changes may prompt UAC.</summary>
+public interface IDeviceHider
+{
+    bool IsAvailable { get; }
+
+    /// <summary>
+    /// Makes <paramref name="desired"/> the set of device instance ids hidden by SimPedals: ids in
+    /// <paramref name="previouslyHidden"/> that are not desired are unhidden, desired ids are hidden.
+    /// </summary>
+    HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired);
+
+    /// <summary>Unhides every device instance id that SimPedals hid.</summary>
+    HideResult UnhideAll(IReadOnlyCollection<string> hiddenByUs);
+}
+
+public enum HideResult { Applied, Unchanged, Declined, Failed, NotInstalled }
