@@ -12,11 +12,12 @@ namespace SimPedals.Windows.VJoy;
 /// <remarks>
 /// <para>Intended wiring (App, Task 11), all with the app's own process id: the app calls <see cref="SafeStateFile.Reset"/> at start, persists
 /// <c>OutputEngine.CurrentSafeValues</c> on every <c>OutputEngine.Applied</c> with <see cref="SafeStateFile.Write"/>,
-/// calls <see cref="SafeStateFile.MarkCleanShutdown"/> after <c>OutputEngine.Shutdown()</c>, and starts
-/// <c>SimPedals.exe --watchdog &lt;its pid&gt;</c>, whose entry point runs
+/// calls <see cref="SafeStateFile.MarkCleanShutdown"/> after <c>OutputEngine.Shutdown()</c>, and starts the watchdog
+/// process with its pid and the settings folder it writes to (via a launcher that exits at once, so the watchdog is
+/// not in the app's process tree); that process runs
 /// <c>VJoyWatchdog.Run(pid, settingsDirectory, VJoyOutput.TryCreate(out _) ?? unavailable-output)</c> and exits
 /// with the returned code. The watchdog does not touch vJoy until the parent has exited.</para>
-/// <para>Limitation: "End process tree" in Task Manager also kills the watchdog (it is a child process).</para>
+/// <para>Limitation: a user can still end the watchdog process itself.</para>
 /// <para>Whether vJoy releases a killed process's devices and keeps or resets their values is not verified yet
 /// (vJoy was not installed on the development machine); acquiring is therefore retried for a while.</para>
 /// </remarks>

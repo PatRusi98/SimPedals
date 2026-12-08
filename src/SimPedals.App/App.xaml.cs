@@ -72,7 +72,7 @@ public partial class App : System.Windows.Application
         _safeState = loaded.SafeState;
         _safeState.Write(_engine.CurrentSafeValues);
         _shutdown = new ShutdownCoordinator(_engine, _safeState.MarkCleanShutdown);
-        WatchdogMode.Start(exePath);
+        WatchdogMode.Start(exePath, loaded.Store.Directory);
         _input.Start();
 
         var dispatcher = new WpfUiDispatcher(Dispatcher);

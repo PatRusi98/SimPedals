@@ -6,27 +6,117 @@ namespace SimPedals.App.Tests;
 public sealed class StartupTests
 {
     [Theory]
-    [InlineData(new[] { "--watchdog", "1234" }, 1234)]
-    [InlineData(new[] { "--WATCHDOG", "7" }, 7)]
-    public void WatchdogArguments_Parsed(string[] args, int expectedPid)
+    [InlineData("--watchdog", WatchdogCommand.Watch)]
+    [InlineData("--WATCHDOG", WatchdogCommand.Watch)]
+    [InlineData("--watchdog-launch", WatchdogCommand.Launch)]
+    public void WatchdogArguments_Parsed(string flag, WatchdogCommand expected)
     {
-        Assert.True(WatchdogArguments.TryParse(args, out int pid));
-        Assert.Equal(expectedPid, pid);
+        using var dir = new TempDirectory("SimPedals Watchdog");
+
+        Assert.True(WatchdogArguments.TryParse([flag, "1234", dir.Path], out var command, out int pid, out var settings));
+
+        Assert.Equal(expected, command);
+        Assert.Equal(1234, pid);
+        Assert.Equal(dir.Path, settings);
+    }
+
+    [Theory]
+    [InlineData("Sim Pedals")]
+    [InlineData("Šimon ěščřž 日本語 😀")]
+    [InlineData("Sim Pedals (x86) & 'quotes'")]
+    public void WatchdogArguments_BuildAndParse_RoundTrip_ForAnyFolderName(string folderName)
+    {
+        using var dir = new TempDirectory(folderName);
+
+        foreach (var path in new[] { dir.Path, dir.Path + @"\" })
+        {
+            foreach (var command in Enum.GetValues<WatchdogCommand>())
+            {
+                Assert.True(WatchdogArguments.TryParse(WatchdogArguments.Build(command, 42, path), out var parsed, out int pid, out var settings));
+                Assert.Equal((command, 42, path), (parsed, pid, settings));
+            }
+        }
+    }
+
+    [Fact]
+    public void WatchdogStartInfo_PassesEachArgumentSeparately_WithoutAWindow()
+    {
+        using var dir = new TempDirectory("Sim Pedals (x86) & ěšč");
+
+        var start = WatchdogMode.CreateStartInfo(@"C:\Games\Sim Pedals\SimPedals.exe", WatchdogCommand.Launch, 42, dir.Path);
+
+        Assert.Equal(@"C:\Games\Sim Pedals\SimPedals.exe", start.FileName);
+        Assert.Equal(["--watchdog-launch", "42", dir.Path], start.ArgumentList);
+        Assert.Empty(start.Arguments);
+        Assert.True(start.CreateNoWindow);
+        Assert.False(start.UseShellExecute);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("--watchdog")]
-    [InlineData("--watchdog abc")]
-    [InlineData("--watchdog 0")]
-    [InlineData("--watchdog -5")]
-    [InlineData("--watchdog +5")]
-    [InlineData("--watchdog 12 extra")]
-    [InlineData("12")]
-    [InlineData("--other 12")]
+    [InlineData("--watchdog 1234")]                 // the old form without a folder
+    [InlineData("--watchdog abc {dir}")]
+    [InlineData("--watchdog 0 {dir}")]
+    [InlineData("--watchdog -5 {dir}")]
+    [InlineData("--watchdog +5 {dir}")]
+    [InlineData("--watchdog 12 {dir} extra")]
+    [InlineData("--watchdog 12 Settings")]          // relative
+    [InlineData(@"--watchdog 12 \Settings")]       // rooted, but not fully qualified
+    [InlineData("--watchdog 12 C:Settings")]        // drive-relative
+    [InlineData("--watchdog 12 {missing}")]         // does not exist
+    [InlineData("--watchdog 12 {file}")]            // a file, not a folder
+    [InlineData("12 {dir}")]
+    [InlineData("--other 12 {dir}")]
     public void WatchdogArguments_Rejected(string commandLine)
     {
-        Assert.False(WatchdogArguments.TryParse(commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries), out _));
+        using var dir = new TempDirectory("SimPedals Watchdog");
+        var file = System.IO.Path.Combine(dir.Path, "file.txt");
+        File.WriteAllText(file, "");
+        var args = commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(a => a.Replace("{dir}", dir.Path).Replace("{missing}", System.IO.Path.Combine(dir.Path, "missing")).Replace("{file}", file))
+            .ToArray();
+
+        Assert.False(WatchdogArguments.TryParse(args, out _, out _, out _));
+    }
+
+    [Theory]
+    [InlineData("--watchdog")]
+    [InlineData("--watchdog 1234")]
+    [InlineData("--watchdog-launch 1234 Settings")]
+    public void WatchdogMode_InvalidArguments_ExitWithoutDoingAnything(string commandLine)
+    {
+        Assert.Equal(WatchdogMode.ExitInvalidArguments, WatchdogMode.Run(commandLine.Split(' ')));
+    }
+
+    [Theory]
+    [InlineData("--watchdog", true)]
+    [InlineData("--watchdog-launch 1", true)]
+    [InlineData("--Watchdog x y z", true)]
+    [InlineData("", false)]
+    [InlineData("--other --watchdog", false)]
+    public void WatchdogArguments_IsWatchdogCommand(string commandLine, bool expected)
+    {
+        Assert.Equal(expected, WatchdogArguments.IsWatchdogCommand(commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+    }
+
+    /// <summary>A new, empty folder under %TEMP% with the given name (and a unique parent); deleted on dispose.</summary>
+    private sealed class TempDirectory : IDisposable
+    {
+        private readonly string _root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "SimPedalsStartup-" + Guid.NewGuid().ToString("N"));
+
+        public TempDirectory(string name)
+        {
+            Path = System.IO.Path.Combine(_root, name);
+            Directory.CreateDirectory(Path);
+        }
+
+        public string Path { get; }
+
+        public void Dispose()
+        {
+            try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
+        }
     }
 
     [Fact]
