@@ -12,8 +12,8 @@ publish/
 artifacts/
 TestResults/
 
-# Runtime settings next to the exe
-Settings/
+# Runtime settings next to the exe (root-anchored so src/**/Settings/ stays tracked)
+/Settings/
 
 # Third-party binary used for reverse-engineering reference only (proprietary, do not publish)
 DIView.exe
