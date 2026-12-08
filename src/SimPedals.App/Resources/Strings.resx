@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AppName" xml:space="preserve">
+    <value>SimPedals</value>
+  </data>
+  <data name="ProfileHeaderFormat" xml:space="preserve">
+    <value>Profile: {0} ▾</value>
+  </data>
+  <data name="DefaultMarkFormat" xml:space="preserve">
+    <value>{0} ★</value>
+  </data>
+  <data name="Save" xml:space="preserve">
+    <value>💾 Save</value>
+  </data>
+  <data name="UnsavedChanges" xml:space="preserve">
+    <value>● unsaved changes</value>
+  </data>
+  <data name="Devices" xml:space="preserve">
+    <value>⚙ Devices</value>
+  </data>
+  <data name="VJoyInstalled" xml:space="preserve">
+    <value>vJoy ✔</value>
+  </data>
+  <data name="VJoyMissing" xml:space="preserve">
+    <value>vJoy ✖</value>
+  </data>
+  <data name="HidHideInstalled" xml:space="preserve">
+    <value>HidHide ✔</value>
+  </data>
+  <data name="HidHideMissing" xml:space="preserve">
+    <value>HidHide ✖</value>
+  </data>
+  <data name="StatusInstalled" xml:space="preserve">
+    <value>Installed</value>
+  </data>
+  <data name="StatusNotInstalled" xml:space="preserve">
+    <value>Not installed</value>
+  </data>
+  <data name="StatusTooOld" xml:space="preserve">
+    <value>The installed version is too old</value>
+  </data>
+  <data name="MenuRename" xml:space="preserve">
+    <value>Rename…</value>
+  </data>
+  <data name="MenuDuplicate" xml:space="preserve">
+    <value>Duplicate</value>
+  </data>
+  <data name="MenuSetDefault" xml:space="preserve">
+    <value>Set as default ★</value>
+  </data>
+  <data name="MenuDelete" xml:space="preserve">
+    <value>Delete…</value>
+  </data>
+  <data name="MenuNewProfile" xml:space="preserve">
+    <value>New profile…</value>
+  </data>
+  <data name="TrayOpen" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="TrayExit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="PromptRenameProfileTitle" xml:space="preserve">
+    <value>Rename profile</value>
+  </data>
+  <data name="PromptNewProfileTitle" xml:space="preserve">
+    <value>New profile</value>
+  </data>
+  <data name="NewProfileDefaultName" xml:space="preserve">
+    <value>New profile</value>
+  </data>
+  <data name="DuplicateNameFormat" xml:space="preserve">
+    <value>{0} (copy)</value>
+  </data>
+  <data name="ButtonOk" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="ButtonCancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="ButtonSave" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="ButtonDiscard" xml:space="preserve">
+    <value>Discard</value>
+  </data>
+  <data name="ButtonDelete" xml:space="preserve">
+    <value>Delete</value>
+  </data>
+  <data name="ButtonRetry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="ButtonExit" xml:space="preserve">
+    <value>Exit</value>
+  </data>
+  <data name="UnsavedTitle" xml:space="preserve">
+    <value>Unsaved changes</value>
+  </data>
+  <data name="UnsavedMessage" xml:space="preserve">
+    <value>You have unsaved changes. Save them?</value>
+  </data>
+  <data name="DeleteProfileTitle" xml:space="preserve">
+    <value>Delete profile</value>
+  </data>
+  <data name="DeleteProfileMessageFormat" xml:space="preserve">
+    <value>Delete the profile "{0}"?</value>
+  </data>
+  <data name="SettingsUnavailableTitle" xml:space="preserve">
+    <value>Settings unavailable</value>
+  </data>
+  <data name="SettingsUnavailableMessageFormat" xml:space="preserve">
+    <value>The settings file could not be read:
+{0}
+
+Close any program that is using it, then retry.</value>
+  </data>
+  <data name="SettingsFallbackNoticeFormat" xml:space="preserve">
+    <value>The program folder is not writable, so settings are stored in {0}</value>
+  </data>
+  <data name="BannerSaveFailed" xml:space="preserve">
+    <value>Settings could not be saved</value>
+  </data>
+  <data name="BannerHideDeclined" xml:space="preserve">
+    <value>Devices were not hidden (administrator permission was declined)</value>
+  </data>
+  <data name="BannerHideFailed" xml:space="preserve">
+    <value>Devices were not hidden (HidHide failed)</value>
+  </data>
+  <data name="BannerHidHideNotInstalled" xml:space="preserve">
+    <value>HidHide is not installed</value>
+  </data>
+  <data name="BannerProfileOperationFailed" xml:space="preserve">
+    <value>The profile change could not be saved</value>
+  </data>
+  <data name="BannerOutputErrorFormat" xml:space="preserve">
+    <value>vJoy output error: {0}</value>
+  </data>
+  <data name="DismissBanner" xml:space="preserve">
+    <value>✕</value>
+  </data>
+  <data name="CrashTitle" xml:space="preserve">
+    <value>SimPedals</value>
+  </data>
+  <data name="CrashMessageFormat" xml:space="preserve">
+    <value>SimPedals stopped because of an unexpected error. The vJoy outputs were reset.
+
+Details: {0}</value>
+  </data>
+  <data name="CrashMessageNoLog" xml:space="preserve">
+    <value>SimPedals stopped because of an unexpected error. The vJoy outputs were reset.</value>
+  </data>
+</root>
