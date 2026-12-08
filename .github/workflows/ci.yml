@@ -12,9 +12,9 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -28,7 +28,7 @@ jobs:
       - name: Publish
         run: dotnet publish src/SimPedals.App -p:PublishProfile=win-x64 -o publish
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SimPedals-win-x64
           path: publish/SimPedals.exe
