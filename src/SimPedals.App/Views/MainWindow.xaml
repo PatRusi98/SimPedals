@@ -68,8 +68,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <!-- Devices window: Task 14 -->
-                    <Button Style="{StaticResource TopBarButton}" Content="{x:Static res:Strings.Devices}" IsEnabled="False" />
+                    <Button Style="{StaticResource TopBarButton}" Content="{x:Static res:Strings.Devices}" Click="OnDevicesClick" />
                     <TextBlock Text="{Binding VJoyStatusText}" ToolTip="{Binding VJoyStatusToolTip}" VerticalAlignment="Center" Margin="18,0,0,0" />
                     <TextBlock Text="{Binding HidHideStatusText}" ToolTip="{Binding HidHideStatusToolTip}" VerticalAlignment="Center" Margin="14,0,0,0" />
                 </StackPanel>

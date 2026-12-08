@@ -218,4 +218,133 @@ Details: {0}</value>
   <data name="PresetSCurve" xml:space="preserve">
     <value>S-curve</value>
   </data>
+  <data name="DevicesWindowTitle" xml:space="preserve">
+    <value>Devices</value>
+  </data>
+  <data name="DevicesHeader" xml:space="preserve">
+    <value>Devices</value>
+  </data>
+  <data name="DeviceIdentityFormat" xml:space="preserve">
+    <value>VID {0:X4} · PID {1:X4} · {2}</value>
+  </data>
+  <data name="DeviceSerialFormat" xml:space="preserve">
+    <value>serial {0}</value>
+  </data>
+  <data name="DeviceUsbPortFormat" xml:space="preserve">
+    <value>USB port {0}</value>
+  </data>
+  <data name="RenameDevice" xml:space="preserve">
+    <value>✎</value>
+  </data>
+  <data name="UseInGames" xml:space="preserve">
+    <value>Use in games via SimPedals</value>
+  </data>
+  <data name="GroupNone" xml:space="preserve">
+    <value>(none)</value>
+  </data>
+  <data name="GroupNew" xml:space="preserve">
+    <value>New group…</value>
+  </data>
+  <data name="PromptNewGroupTitle" xml:space="preserve">
+    <value>New group</value>
+  </data>
+  <data name="NewGroupDefaultName" xml:space="preserve">
+    <value>My group</value>
+  </data>
+  <data name="AxisVisibleGlyph" xml:space="preserve">
+    <value>👁</value>
+  </data>
+  <data name="AxisHideToolTip" xml:space="preserve">
+    <value>Hide axis</value>
+  </data>
+  <data name="AxisShowToolTip" xml:space="preserve">
+    <value>Show axis</value>
+  </data>
+  <data name="PromptRenameDeviceTitle" xml:space="preserve">
+    <value>Rename device</value>
+  </data>
+  <data name="ExportReport" xml:space="preserve">
+    <value>Export device report</value>
+  </data>
+  <data name="ExportReportFilter" xml:space="preserve">
+    <value>JSON files (*.json)|*.json</value>
+  </data>
+  <data name="UnhideAll" xml:space="preserve">
+    <value>Unhide all devices</value>
+  </data>
+  <data name="DependenciesHeader" xml:space="preserve">
+    <value>Dependencies</value>
+  </data>
+  <data name="DependencyInstalledFormat" xml:space="preserve">
+    <value>Installed v{0}</value>
+  </data>
+  <data name="DependencyInstalled" xml:space="preserve">
+    <value>Installed</value>
+  </data>
+  <data name="DependencyTooOld" xml:space="preserve">
+    <value>Too old</value>
+  </data>
+  <data name="DependencyNotInstalled" xml:space="preserve">
+    <value>Not installed</value>
+  </data>
+  <data name="Install" xml:space="preserve">
+    <value>Install</value>
+  </data>
+  <data name="DownloadManually" xml:space="preserve">
+    <value>Download manually</value>
+  </data>
+  <data name="ConfigureVJoy" xml:space="preserve">
+    <value>Configure vJoy</value>
+  </data>
+  <data name="MessageInstallNotPinned" xml:space="preserve">
+    <value>Automatic install is not available yet — use Download manually.</value>
+  </data>
+  <data name="MessageInstallProgressFormat" xml:space="preserve">
+    <value>Downloading {0}… {1:P0}</value>
+  </data>
+  <data name="MessageInstalledRestartFormat" xml:space="preserve">
+    <value>{0} installed. Restart SimPedals to start using it.</value>
+  </data>
+  <data name="MessageRebootRequiredFormat" xml:space="preserve">
+    <value>{0} installed. Restart Windows to finish the installation.</value>
+  </data>
+  <data name="MessageInstallDeclinedFormat" xml:space="preserve">
+    <value>{0} was not installed (administrator permission was declined).</value>
+  </data>
+  <data name="MessageInstallHashMismatchFormat" xml:space="preserve">
+    <value>{0} was not installed (the download did not match the expected file).</value>
+  </data>
+  <data name="MessageInstallDownloadFailedFormat" xml:space="preserve">
+    <value>{0} was not installed (the download failed).</value>
+  </data>
+  <data name="MessageInstallFailedFormat" xml:space="preserve">
+    <value>The {0} installer failed.</value>
+  </data>
+  <data name="MessageVJoyConfigured" xml:space="preserve">
+    <value>vJoy device 1 is configured.</value>
+  </data>
+  <data name="MessageVJoyConfiguredRestart" xml:space="preserve">
+    <value>vJoy device 1 is configured. Restart SimPedals to start using vJoy.</value>
+  </data>
+  <data name="MessageVJoyConfigureFailed" xml:space="preserve">
+    <value>vJoy could not be configured (administrator permission declined or vJoyConfig failed).</value>
+  </data>
+  <data name="MessageUnhideDone" xml:space="preserve">
+    <value>Devices are visible to games again.</value>
+  </data>
+  <data name="MessageUnhideDeclined" xml:space="preserve">
+    <value>Devices were not unhidden (administrator permission was declined).</value>
+  </data>
+  <data name="MessageUnhideFailed" xml:space="preserve">
+    <value>Devices were not unhidden (HidHide failed).</value>
+  </data>
+  <data name="MessageUnhideFailedSaveFormat" xml:space="preserve">
+    <value>Devices were unhidden, but the settings could not be saved: {0}</value>
+  </data>
+  <data name="MessageExportDoneFormat" xml:space="preserve">
+    <value>Device report saved to {0}.</value>
+  </data>
+  <data name="MessageExportFailedFormat" xml:space="preserve">
+    <value>The device report could not be saved: {0}</value>
+  </data>
 </root>

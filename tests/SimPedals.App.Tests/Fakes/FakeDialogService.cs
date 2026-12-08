@@ -33,6 +33,15 @@ internal sealed class FakeDialogService : IDialogService
         return DeleteAnswer;
     }
 
+    public string? ReportPathAnswer { get; set; }
+    public List<string> ReportFileNames { get; } = [];
+
+    public string? PickReportPath(string suggestedFileName)
+    {
+        ReportFileNames.Add(suggestedFileName);
+        return ReportPathAnswer;
+    }
+
     public bool AskRetrySettingsUnavailable(string path)
     {
         SettingsUnavailablePaths.Add(path);

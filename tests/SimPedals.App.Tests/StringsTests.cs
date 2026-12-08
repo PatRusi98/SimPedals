@@ -41,4 +41,15 @@ public sealed class StringsTests
         Assert.Equal(["Range", "Raw now", "Raw min", "Raw max", "Output now", "Set min", "Set max"],
             [Strings.RangeTitle, Strings.RawNow, Strings.RawMin, Strings.RawMax, Strings.OutputNow, Strings.SetMin, Strings.SetMax]);
     }
+
+    [Fact]
+    public void DevicesWindowTexts()
+    {
+        Assert.Equal("Use in games via SimPedals", Strings.UseInGames);
+        Assert.Equal("(none)", Strings.GroupNone);
+        Assert.Equal("New group…", Strings.GroupNew);
+        Assert.Equal("👁", Strings.AxisVisibleGlyph);
+        Assert.Equal("Export device report", Strings.ExportReport);
+        Assert.Equal(["Install", "Download manually", "Configure vJoy"], [Strings.Install, Strings.DownloadManually, Strings.ConfigureVJoy]);
+    }
 }

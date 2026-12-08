@@ -666,5 +666,392 @@ namespace SimPedals.App.Resources {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to Devices.
+        /// </summary>
+        public static string DevicesWindowTitle {
+            get {
+                return ResourceManager.GetString("DevicesWindowTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Devices.
+        /// </summary>
+        public static string DevicesHeader {
+            get {
+                return ResourceManager.GetString("DevicesHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to VID {0:X4} · PID {1:X4} · {2}.
+        /// </summary>
+        public static string DeviceIdentityFormat {
+            get {
+                return ResourceManager.GetString("DeviceIdentityFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to serial {0}.
+        /// </summary>
+        public static string DeviceSerialFormat {
+            get {
+                return ResourceManager.GetString("DeviceSerialFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to USB port {0}.
+        /// </summary>
+        public static string DeviceUsbPortFormat {
+            get {
+                return ResourceManager.GetString("DeviceUsbPortFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ✎.
+        /// </summary>
+        public static string RenameDevice {
+            get {
+                return ResourceManager.GetString("RenameDevice", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Use in games via SimPedals.
+        /// </summary>
+        public static string UseInGames {
+            get {
+                return ResourceManager.GetString("UseInGames", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to (none).
+        /// </summary>
+        public static string GroupNone {
+            get {
+                return ResourceManager.GetString("GroupNone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to New group….
+        /// </summary>
+        public static string GroupNew {
+            get {
+                return ResourceManager.GetString("GroupNew", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to New group.
+        /// </summary>
+        public static string PromptNewGroupTitle {
+            get {
+                return ResourceManager.GetString("PromptNewGroupTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to My group.
+        /// </summary>
+        public static string NewGroupDefaultName {
+            get {
+                return ResourceManager.GetString("NewGroupDefaultName", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to 👁.
+        /// </summary>
+        public static string AxisVisibleGlyph {
+            get {
+                return ResourceManager.GetString("AxisVisibleGlyph", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Hide axis.
+        /// </summary>
+        public static string AxisHideToolTip {
+            get {
+                return ResourceManager.GetString("AxisHideToolTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Show axis.
+        /// </summary>
+        public static string AxisShowToolTip {
+            get {
+                return ResourceManager.GetString("AxisShowToolTip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Rename device.
+        /// </summary>
+        public static string PromptRenameDeviceTitle {
+            get {
+                return ResourceManager.GetString("PromptRenameDeviceTitle", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Export device report.
+        /// </summary>
+        public static string ExportReport {
+            get {
+                return ResourceManager.GetString("ExportReport", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to JSON files (*.json)|*.json.
+        /// </summary>
+        public static string ExportReportFilter {
+            get {
+                return ResourceManager.GetString("ExportReportFilter", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Unhide all devices.
+        /// </summary>
+        public static string UnhideAll {
+            get {
+                return ResourceManager.GetString("UnhideAll", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Dependencies.
+        /// </summary>
+        public static string DependenciesHeader {
+            get {
+                return ResourceManager.GetString("DependenciesHeader", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Installed v{0}.
+        /// </summary>
+        public static string DependencyInstalledFormat {
+            get {
+                return ResourceManager.GetString("DependencyInstalledFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Installed.
+        /// </summary>
+        public static string DependencyInstalled {
+            get {
+                return ResourceManager.GetString("DependencyInstalled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Too old.
+        /// </summary>
+        public static string DependencyTooOld {
+            get {
+                return ResourceManager.GetString("DependencyTooOld", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Not installed.
+        /// </summary>
+        public static string DependencyNotInstalled {
+            get {
+                return ResourceManager.GetString("DependencyNotInstalled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Install.
+        /// </summary>
+        public static string Install {
+            get {
+                return ResourceManager.GetString("Install", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Download manually.
+        /// </summary>
+        public static string DownloadManually {
+            get {
+                return ResourceManager.GetString("DownloadManually", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Configure vJoy.
+        /// </summary>
+        public static string ConfigureVJoy {
+            get {
+                return ResourceManager.GetString("ConfigureVJoy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Automatic install is not available yet — use Download manually..
+        /// </summary>
+        public static string MessageInstallNotPinned {
+            get {
+                return ResourceManager.GetString("MessageInstallNotPinned", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Downloading {0}… {1:P0}.
+        /// </summary>
+        public static string MessageInstallProgressFormat {
+            get {
+                return ResourceManager.GetString("MessageInstallProgressFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} installed. Restart SimPedals to start using it..
+        /// </summary>
+        public static string MessageInstalledRestartFormat {
+            get {
+                return ResourceManager.GetString("MessageInstalledRestartFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} installed. Restart Windows to finish the installation..
+        /// </summary>
+        public static string MessageRebootRequiredFormat {
+            get {
+                return ResourceManager.GetString("MessageRebootRequiredFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was not installed (administrator permission was declined)..
+        /// </summary>
+        public static string MessageInstallDeclinedFormat {
+            get {
+                return ResourceManager.GetString("MessageInstallDeclinedFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was not installed (the download did not match the expected file)..
+        /// </summary>
+        public static string MessageInstallHashMismatchFormat {
+            get {
+                return ResourceManager.GetString("MessageInstallHashMismatchFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was not installed (the download failed)..
+        /// </summary>
+        public static string MessageInstallDownloadFailedFormat {
+            get {
+                return ResourceManager.GetString("MessageInstallDownloadFailedFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The {0} installer failed..
+        /// </summary>
+        public static string MessageInstallFailedFormat {
+            get {
+                return ResourceManager.GetString("MessageInstallFailedFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to vJoy device 1 is configured..
+        /// </summary>
+        public static string MessageVJoyConfigured {
+            get {
+                return ResourceManager.GetString("MessageVJoyConfigured", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to vJoy device 1 is configured. Restart SimPedals to start using vJoy..
+        /// </summary>
+        public static string MessageVJoyConfiguredRestart {
+            get {
+                return ResourceManager.GetString("MessageVJoyConfiguredRestart", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to vJoy could not be configured (administrator permission declined or vJoyConfig failed)..
+        /// </summary>
+        public static string MessageVJoyConfigureFailed {
+            get {
+                return ResourceManager.GetString("MessageVJoyConfigureFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Devices are visible to games again..
+        /// </summary>
+        public static string MessageUnhideDone {
+            get {
+                return ResourceManager.GetString("MessageUnhideDone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Devices were not unhidden (administrator permission was declined)..
+        /// </summary>
+        public static string MessageUnhideDeclined {
+            get {
+                return ResourceManager.GetString("MessageUnhideDeclined", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Devices were not unhidden (HidHide failed)..
+        /// </summary>
+        public static string MessageUnhideFailed {
+            get {
+                return ResourceManager.GetString("MessageUnhideFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Devices were unhidden, but the settings could not be saved: {0}.
+        /// </summary>
+        public static string MessageUnhideFailedSaveFormat {
+            get {
+                return ResourceManager.GetString("MessageUnhideFailedSaveFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Device report saved to {0}..
+        /// </summary>
+        public static string MessageExportDoneFormat {
+            get {
+                return ResourceManager.GetString("MessageExportDoneFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The device report could not be saved: {0}.
+        /// </summary>
+        public static string MessageExportFailedFormat {
+            get {
+                return ResourceManager.GetString("MessageExportFailedFormat", resourceCulture);
+            }
+        }
+        
     }
 }

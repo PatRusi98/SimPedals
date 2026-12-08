@@ -49,7 +49,7 @@ public partial class App : System.Windows.Application
         TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
 
         var exePath = Environment.ProcessPath ?? throw new InvalidOperationException("The executable path is unknown.");
-        var dialogs = new DialogService(() => _window);
+        var dialogs = new DialogService(ActiveWindow);
 
         _input = new HidInput(TimeSpan.FromSeconds(1));
         var vjoy = VJoyOutput.TryCreate(out var vjoyError);
@@ -87,7 +87,10 @@ public partial class App : System.Windows.Application
         if (loaded.Store.UsedFallback) _vm.ShowBanner(string.Format(Strings.SettingsFallbackNoticeFormat, loaded.Store.Directory));
         _engine.Error += _vm.ReportOutputError;
 
-        _window = new MainWindow(_vm);
+        var services = new DependencyServices(exePath, _input, _engine, loaded.Session, vjoy);
+        var session = loaded.Session;
+        var devicesInput = _input;
+        _window = new MainWindow(_vm, () => new DevicesViewModel(session, devicesInput, dialogs, dispatcher, services, _vm));
         _window.Closing += (_, args) =>
         {
             if (_exiting) return;
@@ -110,6 +113,10 @@ public partial class App : System.Windows.Application
         var session = new ConfigurationSession(profiles, store, _engine!, hider, _input!);
         return new LoadedSettings(store, profiles, session, safeState);
     }
+
+    /// <summary>The window a modal dialog should belong to: the active one (main or Devices window), else the main window.</summary>
+    private Window? ActiveWindow() =>
+        Windows.OfType<Window>().FirstOrDefault(w => w.IsActive && w.IsVisible) ?? _window;
 
     private void ShowMainWindow()
     {

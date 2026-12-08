@@ -12,14 +12,30 @@ namespace SimPedals.App.Views;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _vm;
+    private readonly Func<DevicesViewModel> _createDevices;
+    private DevicesWindow? _devicesWindow;
 
-    public MainWindow(MainViewModel vm)
+    public MainWindow(MainViewModel vm, Func<DevicesViewModel> createDevices)
     {
         _vm = vm ?? throw new ArgumentNullException(nameof(vm));
+        _createDevices = createDevices ?? throw new ArgumentNullException(nameof(createDevices));
         InitializeComponent();
         DataContext = vm;
         vm.Profiles.CollectionChanged += OnProfilesChanged;
         BuildProfileMenu();
+    }
+
+    /// <summary>Opens the single, non-modal Devices window, or brings the open one to the front.</summary>
+    private void OnDevicesClick(object sender, RoutedEventArgs e)
+    {
+        if (_devicesWindow is null)
+        {
+            _devicesWindow = new DevicesWindow(_createDevices()) { Owner = this };
+            _devicesWindow.Closed += (_, _) => _devicesWindow = null;
+            _devicesWindow.Show();
+        }
+        if (_devicesWindow.WindowState == WindowState.Minimized) _devicesWindow.WindowState = WindowState.Normal;
+        _devicesWindow.Activate();
     }
 
     private void OnProfilesChanged(object? sender, NotifyCollectionChangedEventArgs e) => BuildProfileMenu();

@@ -29,6 +29,21 @@ public sealed class DialogService(Func<Window?> owner) : IDialogService
     public bool AskRetrySettingsUnavailable(string path) =>
         Show(Strings.SettingsUnavailableTitle, string.Format(Strings.SettingsUnavailableMessageFormat, path), [Strings.ButtonRetry, Strings.ButtonExit], 0, 1).Result == 0;
 
+    public string? PickReportPath(string suggestedFileName)
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = suggestedFileName,
+            DefaultExt = ".json",
+            Filter = Strings.ExportReportFilter,
+            AddExtension = true,
+            OverwritePrompt = true,
+        };
+        var owner = _owner();
+        var ok = owner is { IsVisible: true } ? dialog.ShowDialog(owner) : dialog.ShowDialog();
+        return ok == true ? dialog.FileName : null;
+    }
+
     private DialogWindow Show(string title, string? message, IReadOnlyList<string> buttons, int defaultButton, int cancelButton, string? initialText = null)
     {
         var dialog = new DialogWindow(title, message, buttons, defaultButton, cancelButton, initialText);

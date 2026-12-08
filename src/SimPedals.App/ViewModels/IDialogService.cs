@@ -15,6 +15,9 @@ public interface IDialogService
     /// <summary>Asks whether the profile <paramref name="name"/> should be deleted.</summary>
     bool ConfirmDelete(string name);
 
+    /// <summary>Asks where to save a device report (a Save dialog with <paramref name="suggestedFileName"/>); null when cancelled.</summary>
+    string? PickReportPath(string suggestedFileName);
+
     /// <summary>A settings file at <paramref name="path"/> could not be read: true = Retry, false = Exit.</summary>
     bool AskRetrySettingsUnavailable(string path);
 }
