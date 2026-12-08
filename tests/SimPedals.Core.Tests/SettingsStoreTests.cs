@@ -200,4 +200,113 @@ public sealed class SettingsStoreTests : IDisposable
         store.DeleteProfile(p.Id);
         Assert.Empty(store.LoadProfiles());
     }
+
+    private string WriteProfileJson(string axesJson, Guid? id = null)
+    {
+        var pid = id ?? Guid.NewGuid();
+        File.WriteAllText(Path.Combine(SettingsDir, "profiles", pid + ".json"),
+            $"{{\"schemaVersion\": 1, \"id\": \"{pid}\", \"name\": \"x\", \"axes\": {axesJson}}}");
+        return pid.ToString();
+    }
+
+    [Theory]
+    [InlineData("1e10")]
+    [InlineData("5.5")]
+    [InlineData("99999999999")]
+    public void NonIntegerOrOutOfRangeNumber_BacksUpProfileAndKeepsOthers(string number)
+    {
+        var store = Store();
+        var good = SampleProfile("good");
+        store.SaveProfile(good);
+        var badId = WriteProfileJson(
+            $"{{\"d|Y\": {{\"tuning\": {{\"rawMin\": {number}, \"rawMax\": 10, \"curve\": null}}, \"target\": null}}}}");
+
+        var loaded = store.LoadProfiles();
+
+        Assert.Equal(good.Id, Assert.Single(loaded).Id);
+        Assert.Single(Directory.GetFiles(Path.Combine(SettingsDir, "profiles"), $"{badId}.bad-*.json"));
+    }
+
+    [Theory]
+    [InlineData("{\"tuning\": null, \"target\": null}")]
+    [InlineData("{\"target\": null}")]
+    [InlineData("null")]
+    public void NullEntryOrTuning_IsDroppedOnLoad(string badEntry)
+    {
+        var store = Store();
+        var id = WriteProfileJson(
+            $"{{\"d|Y\": {badEntry}, \"d|Z\": {{\"tuning\": {{\"rawMin\": 1, \"rawMax\": 2}}}}}}");
+
+        var p = store.LoadProfiles().Single(x => x.Id.ToString() == id);
+
+        Assert.False(p.Axes.ContainsKey("d|Y"));
+        Assert.True(p.Axes.ContainsKey("d|Z"));
+        Assert.All(p.Axes.Values, e => Assert.NotNull(e.Tuning.Curve));
+    }
+
+    [Fact]
+    public void NullDeviceAxesAndNullDictionaryValues_AreSanitized()
+    {
+        var store = Store();
+        File.WriteAllText(Path.Combine(SettingsDir, "global.json"),
+            "{\"devices\": {\"a\": {\"name\": \"A\", \"useInGames\": true, \"axes\": null}, \"b\": null, " +
+            "\"c\": {\"axes\": {\"X\": null, \"Y\": {\"name\": \"n\", \"hidden\": false}}}}}");
+
+        var g = store.LoadGlobal();
+
+        Assert.Empty(g.Devices["a"].Axes);
+        Assert.False(g.Devices.ContainsKey("b"));
+        Assert.Equal("Y", Assert.Single(g.Devices["c"].Axes).Key);
+        Assert.Empty(Directory.GetFiles(SettingsDir, "global.bad-*.json"));
+    }
+
+    [Fact]
+    public void LockedCorruptFile_DoesNotThrowAndStaysInPlace()
+    {
+        var store = Store();
+        var path = Path.Combine(SettingsDir, "global.json");
+        File.WriteAllText(path, "{not json");
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var g = store.LoadGlobal();
+            Assert.Empty(g.Devices);
+        }
+
+        Assert.True(File.Exists(path));
+        Assert.Empty(Directory.GetFiles(SettingsDir, "global.bad-*.json"));
+    }
+
+    [Fact]
+    public void LockedCorruptProfile_IsSkippedWithoutThrowing()
+    {
+        var store = Store();
+        var good = SampleProfile("good");
+        store.SaveProfile(good);
+        var badPath = Path.Combine(SettingsDir, "profiles", Guid.NewGuid() + ".json");
+        File.WriteAllText(badPath, "garbage");
+
+        using (new FileStream(badPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal(good.Id, Assert.Single(store.LoadProfiles()).Id);
+        }
+        Assert.True(File.Exists(badPath));
+    }
+
+    [Fact]
+    public void BackupWithSameTimestamp_DoesNotOverwriteEarlierBackup()
+    {
+        var fixedNow = new DateTime(2026, 12, 8, 7, 45, 0, 123);
+        var store = new SettingsStore(_root, Path.Combine(_root, "localappdata"), () => fixedNow);
+        var path = Path.Combine(SettingsDir, "global.json");
+
+        File.WriteAllText(path, "{first");
+        store.LoadGlobal();
+        File.WriteAllText(path, "{second");
+        store.LoadGlobal();
+
+        var backups = Directory.GetFiles(SettingsDir, "global.bad-*.json").Select(Path.GetFileName).Order().ToArray();
+        Assert.Equal(["global.bad-20261208074500123-1.json", "global.bad-20261208074500123.json"], backups);
+        Assert.Equal("{first", File.ReadAllText(Path.Combine(SettingsDir, "global.bad-20261208074500123.json")));
+    }
 }

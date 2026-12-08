@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -15,12 +16,14 @@ public sealed class SettingsStore
     private static readonly JsonSerializerOptions Options = CreateOptions();
 
     private readonly string _profilesDirectory;
+    private readonly Func<DateTime> _clock;
 
     public string Directory { get; }
     public bool UsedFallback { get; }
 
-    public SettingsStore(string exeDirectory, string localAppDataDirectory)
+    public SettingsStore(string exeDirectory, string localAppDataDirectory, Func<DateTime>? clock = null)
     {
+        _clock = clock ?? (() => DateTime.Now);
         var primary = Path.Combine(exeDirectory, "Settings");
         if (TryPrepare(primary))
         {
@@ -61,15 +64,18 @@ public sealed class SettingsStore
         try
         {
             var g = JsonSerializer.Deserialize<GlobalSettings>(File.ReadAllText(path), Options);
-            if (g is null || g.SchemaVersion > GlobalSettings.CurrentSchemaVersion
-                || g.Devices is null || g.Groups is null || g.HiddenByUs is null)
+            if (g is null || g.SchemaVersion > GlobalSettings.CurrentSchemaVersion)
                 throw new JsonException("Invalid or newer global settings.");
-            return g;
+            return Sanitize(g);
         }
         catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException)
         {
             BackupCorrupt(path);
             return new GlobalSettings();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new GlobalSettings(); // unreadable: use defaults, leave the file alone
         }
     }
 
@@ -91,15 +97,37 @@ public sealed class SettingsStore
                 var p = JsonSerializer.Deserialize<Profile>(File.ReadAllText(file), Options);
                 if (p is null || p.SchemaVersion > 1 || p.Name is null || p.Axes is null)
                     throw new JsonException("Invalid or newer profile.");
-                result.Add(p);
+                result.Add(Sanitize(p));
             }
             catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException)
             {
                 BackupCorrupt(file);
             }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Unreadable: skip, leave the file alone.
+            }
         }
         return result;
     }
+
+    private static Profile Sanitize(Profile p) => p with
+    {
+        Axes = p.Axes.Where(kv => kv.Value?.Tuning is not null).ToImmutableDictionary(),
+    };
+
+    private static GlobalSettings Sanitize(GlobalSettings g) => g with
+    {
+        Devices = (g.Devices ?? ImmutableDictionary<string, DeviceSettings>.Empty)
+            .Where(kv => kv.Value is not null)
+            .ToImmutableDictionary(kv => kv.Key, kv => kv.Value with
+            {
+                Axes = (kv.Value.Axes ?? ImmutableDictionary<string, AxisSettings>.Empty)
+                    .Where(a => a.Value is not null).ToImmutableDictionary(),
+            }),
+        Groups = (g.Groups ?? ImmutableList<DeviceGroup>.Empty).RemoveAll(x => x is null),
+        HiddenByUs = (g.HiddenByUs ?? ImmutableList<string>.Empty).RemoveAll(x => x is null),
+    };
 
     public void SaveProfile(Profile profile)
     {
@@ -113,11 +141,21 @@ public sealed class SettingsStore
         if (File.Exists(path)) File.Delete(path);
     }
 
-    private static void BackupCorrupt(string path)
+    /// <summary>Renames a corrupt file to a unique .bad- name; leaves it in place if that fails (never throws on IO errors).</summary>
+    private void BackupCorrupt(string path)
     {
-        var stamp = DateTime.Now.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
-        var backup = Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)}.bad-{stamp}.json");
-        File.Move(path, backup, overwrite: true);
+        try
+        {
+            var stamp = _clock().ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture);
+            var baseName = Path.Combine(Path.GetDirectoryName(path)!, $"{Path.GetFileNameWithoutExtension(path)}.bad-{stamp}");
+            var backup = baseName + ".json";
+            for (var i = 1; File.Exists(backup); i++) backup = $"{baseName}-{i}.json";
+            File.Move(path, backup, overwrite: false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Leave the original in place; the caller continues with defaults / skips the file.
+        }
     }
 
     private static void WriteAtomic(string path, string content)
@@ -176,8 +214,8 @@ public sealed class SettingsStore
             {
                 switch (prop.Name.ToLowerInvariant())
                 {
-                    case "rawmin": rawMin = prop.Value.GetInt32(); break;
-                    case "rawmax": rawMax = prop.Value.GetInt32(); break;
+                    case "rawmin": rawMin = ReadInt(prop.Value); break;
+                    case "rawmax": rawMax = ReadInt(prop.Value); break;
                     case "curve":
                         if (prop.Value.ValueKind == JsonValueKind.Array)
                         {
@@ -189,6 +227,9 @@ public sealed class SettingsStore
             }
             return new AxisTuning(rawMin, rawMax, curve);
         }
+
+        private static int ReadInt(JsonElement e) =>
+            e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out var v) ? v : throw new JsonException("Expected a 32-bit integer.");
 
         public override void Write(Utf8JsonWriter writer, AxisTuning value, JsonSerializerOptions options)
         {

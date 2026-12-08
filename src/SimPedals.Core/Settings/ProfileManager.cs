@@ -60,8 +60,10 @@ public sealed class ProfileManager
     {
         ArgumentNullException.ThrowIfNull(profile);
         Get(profile.Id);
-        _store.SaveProfile(profile);
-        Replace(profile);
+        if (profile.Axes is null) throw new ArgumentException("Profile axes must not be null.", nameof(profile));
+        var normalized = profile with { Name = NormalizeName(profile.Name) };
+        _store.SaveProfile(normalized);
+        Replace(normalized);
     }
 
     public void Delete(Guid id)

@@ -144,4 +144,39 @@ public sealed class ProfileManagerTests : IDisposable
         Assert.Equal(a.Id, store.LoadGlobal().DefaultProfileId);
         Assert.NotEqual(b.Id, reloaded.Default.Id);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    public void Update_EmptyOrNullName_Throws(string? name)
+    {
+        var pm = new ProfileManager(Store());
+        Assert.Throws<ArgumentException>(() => pm.Update(pm.Default with { Name = name! }));
+        Assert.Equal("Default", new ProfileManager(Store()).Default.Name);
+    }
+
+    [Fact]
+    public void Update_TrimsName()
+    {
+        var pm = new ProfileManager(Store());
+        pm.Update(pm.Default with { Name = "  Wet  " });
+        Assert.Equal("Wet", new ProfileManager(Store()).Default.Name);
+    }
+
+    [Fact]
+    public void Update_NullAxes_Throws()
+    {
+        var pm = new ProfileManager(Store());
+        Assert.Throws<ArgumentException>(() => pm.Update(pm.Default with { Axes = null! }));
+    }
+
+    [Fact]
+    public void Update_UnknownId_Throws()
+    {
+        var pm = new ProfileManager(Store());
+        var ghost = pm.Default with { Id = Guid.NewGuid() };
+        Assert.Throws<KeyNotFoundException>(() => pm.Update(ghost));
+        Assert.Single(new ProfileManager(Store()).Profiles);
+    }
 }
