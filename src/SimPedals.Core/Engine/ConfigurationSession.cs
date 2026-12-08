@@ -62,6 +62,9 @@ public sealed class ConfigurationSession
     public Profile WorkingProfile => Volatile.Read(ref _workingProfile);
     public bool IsDirty => Volatile.Read(ref _isDirty);
 
+    /// <summary>vJoy devices the applied configuration needs but the engine could not acquire (see <see cref="OutputEngine.UnacquiredDevices"/>).</summary>
+    public IReadOnlySet<uint> UnavailableVJoyDevices => _engine.UnacquiredDevices;
+
     /// <summary>Raised after the working or saved configuration changed through this session.</summary>
     public event Action? Changed;
 

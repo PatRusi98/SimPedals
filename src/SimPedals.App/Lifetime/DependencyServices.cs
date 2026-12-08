@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http;
 using SimPedals.App.ViewModels;
 using SimPedals.Core.Engine;
+using SimPedals.Core.Mapping;
 using SimPedals.Core.Model;
 using SimPedals.Windows.Dependencies;
 using SimPedals.Windows.Hid;
@@ -73,9 +74,25 @@ public sealed class DependencyServices : IDependencyServices
         }
     }
 
+    /// <summary>Runs <paramref name="ensureAxes"/> for vJoy devices 1..<paramref name="count"/> in order; stops at the first failure.</summary>
+    internal static async Task<bool> ConfigureDevicesAsync(int count, Func<uint, Task<bool>> ensureAxes)
+    {
+        for (uint id = 1; id <= count; id++)
+        {
+            if (!await ensureAxes(id).ConfigureAwait(false)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// vJoy device 1, plus every further device the saved profile maps axes to (more than 8 axes), gets all 8 axes.
+    /// A device that already has them is left alone (no UAC prompt).
+    /// </summary>
     public Task<bool> ConfigureVJoyAsync() => ReconfigureAsync(
         _engine,
-        () => VJoyConfigurator.EnsureAxesAsync(1, Enum.GetValues<VJoyAxis>()),
+        () => ConfigureDevicesAsync(
+            Math.Max(1, VJoyAssigner.RequiredVJoyDevices(_session.SavedProfile)),
+            id => VJoyConfigurator.EnsureAxesAsync(id, Enum.GetValues<VJoyAxis>())),
         () => _liveVJoy?.ResetCache(),
         () => _engine.Apply(_session.SavedGlobal, _session.SavedProfile));
 

@@ -48,6 +48,26 @@ public sealed class VJoyReconfigurationTests
     };
 
     [Fact]
+    public async Task ConfigureDevices_ConfiguresDevicesOneToCount()
+    {
+        var configured = new List<uint>();
+
+        Assert.True(await DependencyServices.ConfigureDevicesAsync(3, id => { configured.Add(id); return Task.FromResult(true); }));
+
+        Assert.Equal([1u, 2u, 3u], configured);
+    }
+
+    [Fact]
+    public async Task ConfigureDevices_StopsAtTheFirstFailure()
+    {
+        var configured = new List<uint>();
+
+        Assert.False(await DependencyServices.ConfigureDevicesAsync(3, id => { configured.Add(id); return Task.FromResult(id != 2); }));
+
+        Assert.Equal([1u, 2u], configured);
+    }
+
+    [Fact]
     public async Task Success_ReleasesFirst_ThenResetsTheCache_AndAcquiresAgain()
     {
         Assert.True(await Reconfigure(Configure(true)));

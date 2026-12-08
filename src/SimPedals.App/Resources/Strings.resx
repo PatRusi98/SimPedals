@@ -321,10 +321,10 @@ Details: {0}</value>
     <value>The {0} installer failed.</value>
   </data>
   <data name="MessageVJoyConfigured" xml:space="preserve">
-    <value>vJoy device 1 is configured.</value>
+    <value>vJoy is configured.</value>
   </data>
   <data name="MessageVJoyConfiguredRestart" xml:space="preserve">
-    <value>vJoy device 1 is configured. Restart SimPedals to start using vJoy.</value>
+    <value>vJoy is configured. Restart SimPedals to start using vJoy.</value>
   </data>
   <data name="MessageVJoyConfigureFailed" xml:space="preserve">
     <value>vJoy could not be configured (administrator permission declined or vJoyConfig failed).</value>
@@ -349,5 +349,11 @@ Details: {0}</value>
   </data>
   <data name="BannerBusy" xml:space="preserve">
     <value>SimPedals is busy — try again when the current operation finishes.</value>
+  </data>
+  <data name="BannerMoreThanEightAxesFormat" xml:space="preserve">
+    <value>More than 8 axes are used — configure vJoy device {0} in the Devices window</value>
+  </data>
+  <data name="BannerVJoyDeviceUnavailableFormat" xml:space="preserve">
+    <value>vJoy device {0} is in use by another program or not configured</value>
   </data>
 </root>

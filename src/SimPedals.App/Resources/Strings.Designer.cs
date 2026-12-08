@@ -973,7 +973,7 @@ namespace SimPedals.App.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to vJoy device 1 is configured..
+        ///   Looks up a localized string similar to vJoy is configured..
         /// </summary>
         public static string MessageVJoyConfigured {
             get {
@@ -982,7 +982,7 @@ namespace SimPedals.App.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to vJoy device 1 is configured. Restart SimPedals to start using vJoy..
+        ///   Looks up a localized string similar to vJoy is configured. Restart SimPedals to start using vJoy..
         /// </summary>
         public static string MessageVJoyConfiguredRestart {
             get {
@@ -1059,6 +1059,24 @@ namespace SimPedals.App.Resources {
         public static string BannerBusy {
             get {
                 return ResourceManager.GetString("BannerBusy", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to More than 8 axes are used — configure vJoy device {0} in the Devices window.
+        /// </summary>
+        public static string BannerMoreThanEightAxesFormat {
+            get {
+                return ResourceManager.GetString("BannerMoreThanEightAxesFormat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to vJoy device {0} is in use by another program or not configured.
+        /// </summary>
+        public static string BannerVJoyDeviceUnavailableFormat {
+            get {
+                return ResourceManager.GetString("BannerVJoyDeviceUnavailableFormat", resourceCulture);
             }
         }
         

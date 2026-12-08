@@ -389,6 +389,37 @@ public sealed class OutputEngineTests
     }
 
     [Fact]
+    public void Apply_AcquireFails_ListsTheDevice_UntilItIsAcquired()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var profile = ProfileOf((A, Ax, Range1000, V1X), (A, Ay, Range1000, V2X));
+        _vjoy.FailAcquire.Add(2);
+
+        engine.Apply(Global((A, true)), profile);
+
+        Assert.Equal([2u], engine.UnacquiredDevices);
+        Assert.Equal([V1X], engine.CurrentSafeValues.Keys);
+
+        _vjoy.FailAcquire.Clear();
+        engine.Apply(Global((A, true)), profile);
+
+        Assert.Empty(engine.UnacquiredDevices);
+    }
+
+    [Fact]
+    public void Release_ClearsUnacquiredDevices()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        _vjoy.FailAcquire.Add(1);
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+        Assert.Equal([1u], engine.UnacquiredDevices);
+
+        engine.Release();
+
+        Assert.Empty(engine.UnacquiredDevices);
+    }
+
+    [Fact]
     public void Release_WritesSafeValues_AndRelinquishesEveryDevice()
     {
         var curve = ResponseCurve.Create([new(0, 0.1), new(1, 1)]);

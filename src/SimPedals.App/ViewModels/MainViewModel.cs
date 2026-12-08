@@ -71,6 +71,7 @@ public sealed class MainViewModel : ObservableObject
         RefreshProfiles();
         IsDirty = _session.IsDirty;
         _session.Changed += () => _dispatcher.Post(RefreshFromSession);
+        ShowUnavailableVJoyDevices();
     }
 
     /// <summary>All profiles, sorted by name.</summary>
@@ -234,16 +235,32 @@ public sealed class MainViewModel : ObservableObject
         return result.Saved;
     }
 
+    /// <summary>Every problem of a Save, one per line (hiding, vJoy devices to configure, vJoy devices not acquired); null if none.</summary>
     private string? BannerFor(SaveResult result)
     {
         if (!result.Saved) return Strings.BannerSaveFailed;
-        return result.Hide switch
+        var lines = new List<string>();
+        var hide = result.Hide switch
         {
             HideResult.Declined => Strings.BannerHideDeclined,
             HideResult.Failed => Strings.BannerHideFailed,
             HideResult.NotInstalled when _session.SavedGlobal.Devices.Values.Any(d => d.UseInGames) => Strings.BannerHidHideNotInstalled,
             _ => null,
         };
+        if (hide is not null) lines.Add(hide);
+        if (result.RequiredVJoyDevices > 1) lines.Add(string.Format(Strings.BannerMoreThanEightAxesFormat, result.RequiredVJoyDevices));
+        lines.AddRange(UnavailableVJoyDeviceLines());
+        return lines.Count == 0 ? null : string.Join(Environment.NewLine, lines);
+    }
+
+    private IEnumerable<string> UnavailableVJoyDeviceLines() =>
+        _session.UnavailableVJoyDevices.Order().Select(id => string.Format(Strings.BannerVJoyDeviceUnavailableFormat, id));
+
+    /// <summary>After the configuration was applied without a Save (start, profile switch): shows vJoy devices that could not be acquired.</summary>
+    private void ShowUnavailableVJoyDevices()
+    {
+        var lines = UnavailableVJoyDeviceLines().ToList();
+        if (lines.Count > 0) Banner = string.Join(Environment.NewLine, lines);
     }
 
     /// <summary>When dirty, asks Save / Discard / Cancel and carries it out. True = go on.</summary>
@@ -284,6 +301,7 @@ public sealed class MainViewModel : ObservableObject
         }
         RefreshProfiles();
         RefreshFromSession();
+        ShowUnavailableVJoyDevices();
     }
 
     private async Task DeleteAsync(ProfileItemViewModel? item)

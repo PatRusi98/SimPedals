@@ -337,7 +337,7 @@ public sealed partial class DevicesViewModelTests : IDisposable
         await vm.ConfigureVJoyCommand.ExecuteAsync(null);
 
         Assert.Equal(1, _services.ConfigureCalls);
-        Assert.Equal("vJoy device 1 is configured.", vm.Message);
+        Assert.Equal("vJoy is configured.", vm.Message);
     }
 
     [Fact]

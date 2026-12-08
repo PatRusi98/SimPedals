@@ -25,6 +25,7 @@ public sealed class OutputEngine : IDisposable
     private readonly HashSet<string> _disconnected = new(StringComparer.Ordinal);
     private Snapshot _config = Snapshot.Empty;
     private IReadOnlyDictionary<VJoyTarget, double> _safeValues = FrozenDictionary<VJoyTarget, double>.Empty;
+    private IReadOnlySet<uint> _unacquired = FrozenSet<uint>.Empty;
     private bool _shutdown;
 
     public OutputEngine(IHidInput input, IVJoyOutput vjoy)
@@ -56,6 +57,13 @@ public sealed class OutputEngine : IDisposable
     /// An immutable snapshot; safe to read from any thread.
     /// </summary>
     public IReadOnlyDictionary<VJoyTarget, double> CurrentSafeValues => Volatile.Read(ref _safeValues);
+
+    /// <summary>
+    /// vJoy devices the latest applied configuration needs but that could not be acquired (in use by another program,
+    /// or not configured); their axes are not fed. Empty before the first Apply and after <see cref="Release"/> or
+    /// <see cref="Shutdown"/>. An immutable snapshot; safe to read from any thread.
+    /// </summary>
+    public IReadOnlySet<uint> UnacquiredDevices => Volatile.Read(ref _unacquired);
 
     /// <summary>
     /// Makes <paramref name="profile"/> the configuration that games receive. Acquires every referenced vJoy
@@ -137,6 +145,7 @@ public sealed class OutputEngine : IDisposable
         _acquired.Clear();
         Volatile.Write(ref _config, Snapshot.Empty);
         Volatile.Write(ref _safeValues, FrozenDictionary<VJoyTarget, double>.Empty);
+        Volatile.Write(ref _unacquired, FrozenSet<uint>.Empty);
     }
 
     private void ApplyCore(Snapshot wanted, ref List<Exception>? errors)
@@ -151,6 +160,7 @@ public sealed class OutputEngine : IDisposable
             if (acquired) _acquired.Add(deviceId);
         }
 
+        Volatile.Write(ref _unacquired, wanted.DeviceIds.Where(id => !_acquired.Contains(id)).ToFrozenSet());
         var next = wanted.OnlyDevices(_acquired);
         Volatile.Write(ref _config, next);
         Volatile.Write(ref _safeValues, next.Routes.Values.DistinctBy(r => r.Target).ToFrozenDictionary(r => r.Target, r => r.SafeValue));

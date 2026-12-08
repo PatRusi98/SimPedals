@@ -3,6 +3,7 @@ using SimPedals.App.Resources;
 using SimPedals.App.Tests.Fakes;
 using SimPedals.App.ViewModels;
 using SimPedals.Core.Engine;
+using SimPedals.Core.Model;
 using SimPedals.Core.Processing;
 using SimPedals.Core.Settings;
 using SimPedals.Core.Tests.Fakes;
@@ -156,6 +157,80 @@ public sealed class MainViewModelTests : IDisposable
         await vm.SaveCommand.ExecuteAsync(null);
 
         Assert.Null(vm.Banner);
+    }
+
+    /// <summary>Feeds axis DEV|X (device used in games, never connected) to <paramref name="target"/>.</summary>
+    private static void FeedTo(ConfigurationSession session, VJoyTarget target)
+    {
+        session.UpdateGlobal(g => g with
+        {
+            Devices = g.Devices.SetItem("DEV", new DeviceSettings(null, true, ImmutableDictionary<string, AxisSettings>.Empty, null, null)),
+        });
+        session.UpdateProfile(p => p with
+        {
+            Axes = p.Axes.SetItem(Profile.AxisKey("DEV", "1:48#0"), new AxisProfileEntry(new AxisTuning(0, 100, ResponseCurve.Linear), target)),
+        });
+    }
+
+    [Fact]
+    public async Task Save_MoreThanEightAxes_ShowsConfigureBanner()
+    {
+        var (vm, session) = Create();
+        FeedTo(session, new VJoyTarget(2, VJoyAxis.X));
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(string.Format(Strings.BannerMoreThanEightAxesFormat, 2), vm.Banner);
+    }
+
+    [Fact]
+    public async Task Save_VJoyDeviceNotAcquired_ShowsBanner()
+    {
+        var (vm, session) = Create();
+        _vjoy.FailAcquire.Add(1);
+        FeedTo(session, new VJoyTarget(1, VJoyAxis.X));
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(string.Format(Strings.BannerVJoyDeviceUnavailableFormat, 1), vm.Banner);
+    }
+
+    [Fact]
+    public async Task Save_SeveralProblems_ShowsEveryLine()
+    {
+        var (vm, session) = Create(new FakeDeviceHider { Result = HideResult.Declined });
+        _vjoy.FailAcquire.Add(2);
+        FeedTo(session, new VJoyTarget(2, VJoyAxis.X));
+        MakeHideChange(session); // keeps "Use in games" on and adds an instance id to hide
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal(
+            string.Join(Environment.NewLine,
+                Strings.BannerHideDeclined,
+                string.Format(Strings.BannerMoreThanEightAxesFormat, 2),
+                string.Format(Strings.BannerVJoyDeviceUnavailableFormat, 2)),
+            vm.Banner);
+    }
+
+    [Fact]
+    public void Start_VJoyDeviceNotAcquired_ShowsBanner()
+    {
+        _store.SaveGlobal(_store.LoadGlobal() with
+        {
+            Devices = ImmutableDictionary<string, DeviceSettings>.Empty
+                .Add("DEV", new DeviceSettings(null, true, ImmutableDictionary<string, AxisSettings>.Empty, null, null)),
+        });
+        _profiles.Update(_profiles.Default with
+        {
+            Axes = _profiles.Default.Axes.SetItem(Profile.AxisKey("DEV", "1:48#0"),
+                new AxisProfileEntry(new AxisTuning(0, 100, ResponseCurve.Linear), new VJoyTarget(1, VJoyAxis.X))),
+        });
+        _vjoy.FailAcquire.Add(1);
+
+        var (vm, _) = Create();
+
+        Assert.Equal(string.Format(Strings.BannerVJoyDeviceUnavailableFormat, 1), vm.Banner);
     }
 
     [Fact]
