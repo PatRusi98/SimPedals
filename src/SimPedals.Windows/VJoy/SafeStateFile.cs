@@ -1,35 +1,51 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SimPedals.Core.Model;
 
 namespace SimPedals.Windows.VJoy;
 
 /// <summary>
-/// Runtime state shared with <see cref="VJoyWatchdog"/>: the safe value of every fed vJoy target
-/// (<c>&lt;settings&gt;\runtime\safe-values.json</c>) and a marker written after a clean shutdown
-/// (<c>&lt;settings&gt;\runtime\clean-shutdown</c>).
+/// Runtime state of one SimPedals process, shared with its <see cref="VJoyWatchdog"/>: the safe value of every fed
+/// vJoy target (<c>&lt;settings&gt;\runtime\safe-values.&lt;pid&gt;.json</c>) and a marker written after a clean
+/// shutdown (<c>&lt;settings&gt;\runtime\clean-shutdown.&lt;pid&gt;</c>). Keying the files by the app's process id
+/// means two instances (or a new instance and the previous one's watchdog) never read each other's state.
 /// </summary>
 /// <remarks>
-/// <para>Intended wiring (App, Task 11): at start <see cref="Reset"/>; subscribe <c>OutputEngine.Applied</c> →
-/// <c>Write(engine.CurrentSafeValues)</c>; on exit <c>engine.Shutdown()</c> then <see cref="MarkCleanShutdown"/>;
-/// start <c>SimPedals.exe --watchdog &lt;pid&gt;</c>, which runs <see cref="VJoyWatchdog.Run"/>.</para>
-/// <para>Writing is best effort: no member throws, failures return false and are traced. Writes are atomic
-/// (temporary file, then replace), so the watchdog never reads a half-written file.</para>
+/// <para>Intended wiring (App, Task 11), with <c>pid = Environment.ProcessId</c>: at start <see cref="Reset"/>;
+/// subscribe <c>OutputEngine.Applied</c> → <c>Write(engine.CurrentSafeValues)</c>; on exit <c>engine.Shutdown()</c>
+/// then <see cref="MarkCleanShutdown"/>; start <c>SimPedals.exe --watchdog &lt;pid&gt;</c>, which runs
+/// <see cref="VJoyWatchdog.Run"/> for that pid.</para>
+/// <para>Writing is best effort: no member throws (except the constructor on invalid arguments), failures return
+/// false and are traced. Writes are atomic (temporary file, then replace), so the watchdog never reads a
+/// half-written file.</para>
 /// </remarks>
-public sealed class SafeStateFile
+public sealed partial class SafeStateFile
 {
     private const int FormatVersion = 1;
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     private readonly object _gate = new();
+    private readonly int _processId;
+    private readonly Func<int, bool> _isProcessRunning;
 
-    public SafeStateFile(string settingsDirectory)
+    /// <param name="settingsDirectory">The app's settings directory.</param>
+    /// <param name="processId">Id of the SimPedals process whose state this is (the watchdog's parent).</param>
+    public SafeStateFile(string settingsDirectory, int processId)
+        : this(settingsDirectory, processId, ProcessLiveness.IsRunning)
+    {
+    }
+
+    internal SafeStateFile(string settingsDirectory, int processId, Func<int, bool> isProcessRunning)
     {
         ArgumentException.ThrowIfNullOrEmpty(settingsDirectory);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(processId);
+        _processId = processId;
+        _isProcessRunning = isProcessRunning ?? throw new ArgumentNullException(nameof(isProcessRunning));
         RuntimeDirectory = Path.Combine(settingsDirectory, "runtime");
-        SafeValuesPath = Path.Combine(RuntimeDirectory, "safe-values.json");
-        CleanShutdownMarkerPath = Path.Combine(RuntimeDirectory, "clean-shutdown");
+        SafeValuesPath = Path.Combine(RuntimeDirectory, $"safe-values.{processId}.json");
+        CleanShutdownMarkerPath = Path.Combine(RuntimeDirectory, $"clean-shutdown.{processId}");
     }
 
     public string RuntimeDirectory { get; }
@@ -62,23 +78,41 @@ public sealed class SafeStateFile
         File.WriteAllText(CleanShutdownMarkerPath, DateTime.UtcNow.ToString("O"));
     });
 
-    /// <summary>At app start: removes the clean-shutdown marker and the safe values of the previous run.</summary>
+    /// <summary>
+    /// At app start: deletes this process's files and the runtime files of processes that are no longer running
+    /// (left behind by earlier runs). Files of running processes and unrelated files are kept. False if any file
+    /// could not be deleted.
+    /// </summary>
     public bool Reset() => BestEffort("reset the runtime state", () =>
     {
         lock (_gate)
         {
             if (!Directory.Exists(RuntimeDirectory)) return;
-            File.Delete(CleanShutdownMarkerPath);
-            File.Delete(SafeValuesPath);
+            List<Exception>? failures = null;
+            foreach (var path in Directory.EnumerateFiles(RuntimeDirectory))
+            {
+                var match = RuntimeFileName().Match(Path.GetFileName(path));
+                if (!match.Success || !int.TryParse(match.Groups["pid"].ValueSpan, out int pid)) continue;
+                if (pid != _processId && _isProcessRunning(pid)) continue;
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    (failures ??= []).Add(e);
+                }
+            }
+            if (failures is not null) throw new IOException($"{failures.Count} runtime file(s) could not be deleted.", failures[0]);
         }
     });
 
-    /// <summary>The clean-shutdown marker exists.</summary>
-    public static bool WasCleanShutdown(string settingsDirectory)
+    /// <summary>The clean-shutdown marker of process <paramref name="processId"/> exists (false for an invalid id).</summary>
+    public static bool WasCleanShutdown(string settingsDirectory, int processId)
     {
         try
         {
-            return File.Exists(new SafeStateFile(settingsDirectory).CleanShutdownMarkerPath);
+            return File.Exists(new SafeStateFile(settingsDirectory, processId).CleanShutdownMarkerPath);
         }
         catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
@@ -87,15 +121,15 @@ public sealed class SafeStateFile
     }
 
     /// <summary>
-    /// The stored safe values; empty if the file is missing, unreadable or corrupt. Entries with an invalid device id
-    /// (not 1..16), unknown axis or missing value are skipped.
+    /// The safe values stored by process <paramref name="processId"/>; empty if the file is missing, unreadable or
+    /// corrupt, or the id is invalid. Entries with an invalid device id (not 1..16), unknown axis or missing value are skipped.
     /// </summary>
-    public static IReadOnlyDictionary<VJoyTarget, double> Read(string settingsDirectory)
+    public static IReadOnlyDictionary<VJoyTarget, double> Read(string settingsDirectory, int processId)
     {
         var values = new Dictionary<VJoyTarget, double>();
         try
         {
-            var json = File.ReadAllText(new SafeStateFile(settingsDirectory).SafeValuesPath);
+            var json = File.ReadAllText(new SafeStateFile(settingsDirectory, processId).SafeValuesPath);
             var document = JsonSerializer.Deserialize<Document>(json, Options);
             foreach (var entry in document?.Values ?? [])
             {
@@ -127,6 +161,10 @@ public sealed class SafeStateFile
             return false;
         }
     }
+
+    /// <summary>safe-values.&lt;pid&gt;.json (also a leftover .tmp) or clean-shutdown.&lt;pid&gt;.</summary>
+    [GeneratedRegex(@"^(?:safe-values\.(?<pid>\d+)\.json(?:\.tmp)?|clean-shutdown\.(?<pid>\d+))$", RegexOptions.CultureInvariant)]
+    private static partial Regex RuntimeFileName();
 
     private sealed record Document(int Version, List<Entry?>? Values);
 

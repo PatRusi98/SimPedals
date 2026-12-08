@@ -11,13 +11,15 @@ internal delegate IVJoyApi? VJoyApiLoader(string dllPath, out string? error);
 
 /// <summary>
 /// <see cref="IVJoyOutput"/> over vJoyInterface.dll. No member throws: failures are reported through return values
-/// (<see cref="Acquire"/>, <see cref="TrySetAxis"/>, <see cref="AxisExists"/>) or ignored (<see cref="SetAxis"/>,
+/// (<see cref="Acquire"/>, <see cref="TrySetAxis"/>, <see cref="AxisExists"/>) or only traced (<see cref="SetAxis"/>,
 /// <see cref="Relinquish"/>), and unexpected exceptions from the native layer are traced and treated as failures.
+/// A write the driver rejects is traced once per failure streak of a target (not at sample rate).
 /// </summary>
 /// <remarks>
 /// <para>The vJoy axis id is <see cref="VJoyTarget.HidUsage"/>. Outputs are scaled with
 /// <see cref="AxisTransform.ToVJoy"/> to the range the driver reports for the axis (<c>GetVJDAxisMin/Max</c>); if
-/// that is not available, to the documented vJoy 2.x range <see cref="FallbackAxisMin"/>..<see cref="FallbackAxisMax"/>.</para>
+/// that is not available, to <see cref="FallbackAxisMin"/>..<see cref="FallbackAxisMax"/> (one LSB under vJoy 2.x's
+/// documented maximum 0x8000, so a full output can never be out of range or clamped).</para>
 /// <para>Axis ranges and existence are cached per target; call <see cref="ResetCache"/> after vJoy was reconfigured
 /// (e.g. after <see cref="VJoyConfigurator.EnsureAxesAsync(uint, IEnumerable{VJoyAxis})"/>). A failed range lookup
 /// is not cached. Members are thread-safe.</para>
@@ -27,12 +29,16 @@ public sealed class VJoyOutput : IVJoyOutput
     /// <summary>Axis minimum used when the driver cannot report one.</summary>
     public const int FallbackAxisMin = 0;
 
-    /// <summary>Axis maximum used when the driver cannot report one (vJoy 2.x: 0x8000).</summary>
-    public const int FallbackAxisMax = 0x8000;
+    /// <summary>
+    /// Axis maximum used when the driver cannot report one: 0x7FFF. vJoy 2.x documents 0x8000; undershooting by one
+    /// LSB is safer than a write the driver might reject or clamp (ruling R26).
+    /// </summary>
+    public const int FallbackAxisMax = 0x7FFF;
 
     private readonly IVJoyApi _api;
     private readonly ConcurrentDictionary<VJoyTarget, bool> _axisExists = new();
     private readonly ConcurrentDictionary<VJoyTarget, (int Min, int Max)> _ranges = new();
+    private readonly ConcurrentDictionary<VJoyTarget, byte> _rejecting = new();
 
     internal VJoyOutput(IVJoyApi api)
     {
@@ -91,16 +97,30 @@ public sealed class VJoyOutput : IVJoyOutput
     /// <summary>Like <see cref="SetAxis"/>, but reports whether the driver accepted the value.</summary>
     public bool TrySetAxis(VJoyTarget target, double output)
     {
+        bool accepted;
+        string? reason = null;
         try
         {
             var (min, max) = RangeOf(target);
-            return _api.SetAxis(AxisTransform.ToVJoy(output, min, max), target.DeviceId, (uint)target.HidUsage);
+            int value = AxisTransform.ToVJoy(output, min, max);
+            accepted = _api.SetAxis(value, target.DeviceId, (uint)target.HidUsage);
+            if (!accepted) reason = $"value {value}, range {min}..{max}";
         }
         catch (Exception e)
         {
-            Trace.WriteLine($"SimPedals: vJoy SetAxis({target}) failed: {e.Message}");
-            return false;
+            accepted = false;
+            reason = e.Message;
         }
+
+        if (accepted)
+        {
+            _rejecting.TryRemove(target, out _);
+        }
+        else if (_rejecting.TryAdd(target, 0))
+        {
+            Trace.WriteLine($"SimPedals: vJoy rejected SetAxis({target}): {reason}. Not traced again until a write succeeds.");
+        }
+        return accepted;
     }
 
     public void Relinquish(uint deviceId) => Guarded(() => { _api.Relinquish(deviceId); return true; }, false);

@@ -10,17 +10,22 @@ public static class Elevation
 
     /// <summary>
     /// Starts <paramref name="exe"/> elevated, waits for it and returns its exit code; null if the user declined the
-    /// UAC prompt. Other start failures (e.g. file not found) throw <see cref="Win32Exception"/>.
+    /// UAC prompt. Other start failures (e.g. file not found) throw <see cref="Win32Exception"/>. The start (which
+    /// blocks while the UAC prompt is shown) runs on the thread pool, so the calling (UI) thread is never blocked.
     /// </summary>
-    public static async Task<int?> RunElevatedAsync(string exe, string args)
+    public static Task<int?> RunElevatedAsync(string exe, string args) => RunElevatedAsync(exe, args, Process.Start);
+
+    internal static async Task<int?> RunElevatedAsync(string exe, string args, Func<ProcessStartInfo, Process?> start)
     {
         ArgumentException.ThrowIfNullOrEmpty(exe);
         ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(start);
 
+        var info = CreateStartInfo(exe, args);
         Process? process;
         try
         {
-            process = Process.Start(CreateStartInfo(exe, args));
+            process = await Task.Run(() => start(info)).ConfigureAwait(false);
         }
         catch (Win32Exception e) when (e.NativeErrorCode == ErrorCancelled)
         {

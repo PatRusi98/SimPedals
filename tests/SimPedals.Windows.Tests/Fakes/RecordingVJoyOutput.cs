@@ -12,6 +12,9 @@ internal sealed class RecordingVJoyOutput : IVJoyOutput
     /// <summary>Device ids for which <see cref="Acquire"/> returns false.</summary>
     public HashSet<uint> FailAcquire { get; } = [];
 
+    /// <summary>Targets for which <see cref="SetAxis"/> throws (the call is not recorded).</summary>
+    public HashSet<VJoyTarget> ThrowOnSetAxis { get; } = [];
+
     /// <summary>Every member throws.</summary>
     public bool ThrowEverywhere { get; set; }
 
@@ -26,8 +29,11 @@ internal sealed class RecordingVJoyOutput : IVJoyOutput
         return !FailAcquire.Contains(deviceId);
     }
 
-    public void SetAxis(VJoyTarget target, double output) =>
+    public void SetAxis(VJoyTarget target, double output)
+    {
+        if (ThrowOnSetAxis.Contains(target)) throw new InvalidOperationException($"SetAxis failed for {target}.");
         Record(FormattableString.Invariant($"SetAxis {target.DeviceId} {target.Axis} {output}"));
+    }
 
     public void Relinquish(uint deviceId) => Record($"Relinquish {deviceId}");
 

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using SimPedals.Core.Model;
 using SimPedals.Core.Processing;
 using SimPedals.Windows.Tests.Fakes;
@@ -193,7 +195,7 @@ public class VJoyOutputTests
         new VJoyOutput(_api).SetAxis(V1X, 1.0);
 
         Assert.Equal(VJoyOutput.FallbackAxisMax, Assert.Single(_api.SetAxisCalls).Value);
-        Assert.Equal(0x8000, VJoyOutput.FallbackAxisMax);
+        Assert.Equal(0x7FFF, VJoyOutput.FallbackAxisMax); // one LSB under vJoy's 0x8000: never out of range
         Assert.Equal(0, VJoyOutput.FallbackAxisMin);
     }
 
@@ -231,6 +233,37 @@ public class VJoyOutputTests
         _api.SetAxisResult = false;
 
         Assert.False(output.TrySetAxis(V1X, 0.5));
+    }
+
+    [Fact]
+    public void TrySetAxis_RejectedWrite_IsTraced_OncePerFailureStreak()
+    {
+        var target = new VJoyTarget(9, VJoyAxis.Sl1); // unique to this test: other tests trace in parallel
+        var output = new VJoyOutput(_api);
+        var traced = CaptureTrace(() =>
+        {
+            _api.SetAxisResult = false;
+            output.TrySetAxis(target, 0.5);
+            output.TrySetAxis(target, 0.6);   // still failing: not traced again
+            _api.SetAxisResult = true;
+            output.TrySetAxis(target, 0.7);   // recovered
+            _api.SetAxisResult = false;
+            output.TrySetAxis(target, 0.8);   // new failure streak: traced
+        });
+
+        Assert.Equal(2, CountOf(traced, $"rejected SetAxis({target})"));
+    }
+
+    [Fact]
+    public void SetAxis_RejectedWrite_IsTraced()
+    {
+        var target = new VJoyTarget(10, VJoyAxis.Sl0);
+        _api.SetAxisResult = false;
+        var output = new VJoyOutput(_api);
+
+        var traced = CaptureTrace(() => output.SetAxis(target, 0.5));
+
+        Assert.Equal(1, CountOf(traced, $"rejected SetAxis({target})"));
     }
 
     // ---- Axis existence ----
@@ -326,6 +359,31 @@ public class VJoyOutputTests
             output.SetAxis(V1X, 0.0);
             output.Relinquish(1);
         }
+    }
+
+    private static string CaptureTrace(Action action)
+    {
+        var text = new StringBuilder();
+        using var writer = new StringWriter(text);
+        var listener = new TextWriterTraceListener(writer);
+        Trace.Listeners.Add(listener);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+            listener.Flush();
+        }
+        lock (text) return text.ToString();
+    }
+
+    private static int CountOf(string text, string part)
+    {
+        int count = 0;
+        for (int i = text.IndexOf(part, StringComparison.Ordinal); i >= 0; i = text.IndexOf(part, i + 1, StringComparison.Ordinal)) count++;
+        return count;
     }
 
     /// <summary>Passes calls to the real driver and remembers the last SetAxis arguments.</summary>

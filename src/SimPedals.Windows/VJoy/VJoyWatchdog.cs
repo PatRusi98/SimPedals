@@ -1,6 +1,6 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using SimPedals.Core.Engine;
+using SimPedals.Core.Model;
 
 namespace SimPedals.Windows.VJoy;
 
@@ -10,7 +10,7 @@ namespace SimPedals.Windows.VJoy;
 /// last saved safe values to vJoy.
 /// </summary>
 /// <remarks>
-/// <para>Intended wiring (App, Task 11): the app calls <see cref="SafeStateFile.Reset"/> at start, persists
+/// <para>Intended wiring (App, Task 11), all with the app's own process id: the app calls <see cref="SafeStateFile.Reset"/> at start, persists
 /// <c>OutputEngine.CurrentSafeValues</c> on every <c>OutputEngine.Applied</c> with <see cref="SafeStateFile.Write"/>,
 /// calls <see cref="SafeStateFile.MarkCleanShutdown"/> after <c>OutputEngine.Shutdown()</c>, and starts
 /// <c>SimPedals.exe --watchdog &lt;its pid&gt;</c>, whose entry point runs
@@ -28,8 +28,15 @@ public static class VJoyWatchdog
     /// <summary>Clean shutdown, or no safe values stored: nothing to do.</summary>
     public const int ExitNothingToDo = 1;
 
-    /// <summary>vJoy is unavailable, or a device could not be acquired or written.</summary>
+    /// <summary>vJoy is unavailable, or a device could not be acquired (takes precedence over <see cref="ExitWritesRejected"/>).</summary>
     public const int ExitVJoyUnavailable = 2;
+
+    /// <summary>
+    /// Every device was acquired, but the driver rejected (or the output failed) at least one write; the other values
+    /// were still written and every device relinquished. Rejections are detected through
+    /// <see cref="VJoyOutput.TrySetAxis"/>; for another <see cref="IVJoyOutput"/> only exceptions count.
+    /// </summary>
+    public const int ExitWritesRejected = 3;
 
     /// <summary>How often acquiring a device is tried (a killed owner may take a moment to be released).</summary>
     internal const int AcquireAttempts = 10;
@@ -38,11 +45,12 @@ public static class VJoyWatchdog
 
     /// <summary>
     /// Waits until process <paramref name="parentPid"/> has exited (an id that is not running counts as exited),
-    /// then restores the safe values stored by <see cref="SafeStateFile"/> in <paramref name="settingsDirectory"/>:
-    /// for each vJoy device involved acquire, write its targets' safe values, relinquish. Never throws.
+    /// then, unless the parent marked a clean shutdown, restores the safe values the parent stored with
+    /// <see cref="SafeStateFile"/> (its own pid's files) in <paramref name="settingsDirectory"/>: for each vJoy device
+    /// involved acquire, write its targets' safe values, relinquish. An id ≤ 0 has no files: nothing to do. Never throws.
     /// </summary>
     /// <param name="pollInterval">Delay between acquire attempts, and between checks if the parent cannot be waited on directly. Default 200 ms.</param>
-    /// <returns><see cref="ExitWritten"/>, <see cref="ExitNothingToDo"/> or <see cref="ExitVJoyUnavailable"/>.</returns>
+    /// <returns><see cref="ExitWritten"/>, <see cref="ExitNothingToDo"/>, <see cref="ExitVJoyUnavailable"/> or <see cref="ExitWritesRejected"/>.</returns>
     public static int Run(int parentPid, string settingsDirectory, IVJoyOutput vjoy, TimeSpan? pollInterval = null)
     {
         var poll = pollInterval is { } p && p > TimeSpan.Zero ? p : DefaultPollInterval;
@@ -50,26 +58,30 @@ public static class VJoyWatchdog
         {
             WaitForExit(parentPid, poll);
 
-            if (SafeStateFile.WasCleanShutdown(settingsDirectory)) return ExitNothingToDo;
-            var safeValues = SafeStateFile.Read(settingsDirectory);
+            if (SafeStateFile.WasCleanShutdown(settingsDirectory, parentPid)) return ExitNothingToDo;
+            var safeValues = SafeStateFile.Read(settingsDirectory, parentPid);
             if (safeValues.Count == 0) return ExitNothingToDo;
             if (!vjoy.IsAvailable) return ExitVJoyUnavailable;
 
-            bool allWritten = true;
+            bool allAcquired = true, allAccepted = true;
             foreach (var device in safeValues.GroupBy(v => v.Key.DeviceId).OrderBy(g => g.Key))
             {
                 if (!TryAcquire(vjoy, device.Key, poll))
                 {
-                    allWritten = false;
+                    allAcquired = false;
                     continue;
                 }
                 foreach (var (target, value) in device.OrderBy(v => v.Key.Axis))
                 {
-                    allWritten &= Try(() => vjoy.SetAxis(target, value));
+                    if (!Write(vjoy, target, value))
+                    {
+                        allAccepted = false;
+                        Trace.WriteLine($"SimPedals watchdog: safe value {value} for {target} was not written.");
+                    }
                 }
-                allWritten &= Try(() => vjoy.Relinquish(device.Key));
+                Try(() => vjoy.Relinquish(device.Key));
             }
-            return allWritten ? ExitWritten : ExitVJoyUnavailable;
+            return !allAcquired ? ExitVJoyUnavailable : allAccepted ? ExitWritten : ExitWritesRejected;
         }
         catch (Exception e)
         {
@@ -104,24 +116,18 @@ public static class VJoyWatchdog
                 Trace.WriteLine($"SimPedals watchdog: cannot wait on process {pid} ({e.Message}); polling instead.");
             }
         }
-        while (IsRunning(pid)) Thread.Sleep(poll);
+        while (ProcessLiveness.IsRunning(pid)) Thread.Sleep(poll);
     }
 
-    private static bool IsRunning(int pid)
+    /// <summary>Writes one value; false if the driver rejected it (VJoyOutput) or the call threw.</summary>
+    private static bool Write(IVJoyOutput vjoy, VJoyTarget target, double value)
     {
-        try
+        bool accepted = true;
+        return Try(() =>
         {
-            using var process = Process.GetProcessById(pid);
-            return !process.HasExited;
-        }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
-        {
-            return false;
-        }
-        catch (Exception e) when (e is Win32Exception or NotSupportedException)
-        {
-            return true; // exists, but HasExited is not accessible
-        }
+            if (vjoy is VJoyOutput output) accepted = output.TrySetAxis(target, value);
+            else vjoy.SetAxis(target, value);
+        }) && accepted;
     }
 
     private static bool TryAcquire(IVJoyOutput vjoy, uint deviceId, TimeSpan poll)

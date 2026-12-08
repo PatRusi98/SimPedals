@@ -19,14 +19,15 @@ public static class VJoyConfigurator
     /// every axis already exists, nothing runs (no UAC prompt); otherwise the device is configured with the wanted
     /// axes plus the axes it already has. Returns false if vJoyConfig.exe is not found, the UAC prompt is declined,
     /// or it fails (non-zero exit code). After success call <see cref="VJoyOutput.ResetCache"/> on any live output.
+    /// Loading the DLL, querying the driver and waiting for vJoyConfig all happen off the calling (UI) thread.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="deviceId"/> is not 1..16.</exception>
-    public static Task<bool> EnsureAxesAsync(uint deviceId, IEnumerable<VJoyAxis> axes)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="deviceId"/> is not 1..16 (via the task).</exception>
+    public static Task<bool> EnsureAxesAsync(uint deviceId, IEnumerable<VJoyAxis> axes) => Task.Run(() =>
     {
         var output = VJoyOutput.TryCreate(out _);
         Func<VJoyTarget, bool>? axisExists = output is { IsAvailable: true } ? output.AxisExists : null;
         return EnsureAxesAsync(deviceId, axes, () => VJoyInstallation.Find(VJoyInstallation.ConfigExe), axisExists, Elevation.RunElevatedAsync);
-    }
+    });
 
     /// <param name="axisExists">Asks the driver whether an axis exists; null when the driver is not loaded.</param>
     internal static async Task<bool> EnsureAxesAsync(
@@ -44,14 +45,21 @@ public static class VJoyConfigurator
         try
         {
             if (wanted.Count == 0) return true;
-            if (axisExists is not null)
-            {
-                var existing = Enum.GetValues<VJoyAxis>().Where(a => axisExists(new VJoyTarget(deviceId, a))).ToList();
-                if (wanted.IsSubsetOf(existing)) return true;
-                wanted.UnionWith(existing);
-            }
 
-            if (findConfigExe() is not { } exe) return false;
+            // Driver queries and the registry/file lookup are blocking calls: keep them off the caller's thread.
+            var lookup = await Task.Run<(bool Done, string? Exe)>(() =>
+            {
+                if (axisExists is not null)
+                {
+                    var existing = Enum.GetValues<VJoyAxis>().Where(a => axisExists(new VJoyTarget(deviceId, a))).ToList();
+                    if (wanted.IsSubsetOf(existing)) return (Done: true, Exe: null);
+                    wanted.UnionWith(existing);
+                }
+                return (Done: false, Exe: findConfigExe());
+            }).ConfigureAwait(false);
+
+            if (lookup.Done) return true;
+            if (lookup.Exe is not { } exe) return false;
             return await runElevated(exe, BuildArguments(deviceId, wanted)).ConfigureAwait(false) == 0;
         }
         catch (Exception e)

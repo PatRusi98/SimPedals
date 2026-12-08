@@ -91,6 +91,19 @@ public class VJoyConfiguratorTests
         Assert.Empty(_runs);
     }
 
+    [Fact]
+    public async Task Ensure_DoesNotBlockTheCallingThreadWhileQueryingTheDriver()
+    {
+        using var gate = new ManualResetEventSlim();
+
+        var task = VJoyConfigurator.EnsureAxesAsync(1, [VJoyAxis.X], () => ConfigExe,
+            _ => { gate.Wait(TimeSpan.FromSeconds(10)); return true; }, Run(0));
+
+        Assert.False(task.IsCompleted);
+        gate.Set();
+        Assert.True(await task);
+    }
+
     private Task<bool> Ensure(uint deviceId, VJoyAxis[] axes, Func<VJoyTarget, bool>? exists, int? exitCode = 0) =>
         VJoyConfigurator.EnsureAxesAsync(deviceId, axes, () => ConfigExe, exists, Run(exitCode));
 
