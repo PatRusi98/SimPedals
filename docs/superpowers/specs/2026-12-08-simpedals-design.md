@@ -48,7 +48,8 @@ every pedal is often its own board (e.g. three Arduino Pro Micros with the same 
 ## 5. Constraints
 
 - Windows 10/11 x64.
-- Stack: C# / .NET 8, WPF (owner's primary stack).
+- Stack: C# / .NET 10 (LTS), WPF (owner's primary stack). *(my call: .NET 8 support ended
+  in November 2026; .NET 10 SDK is installed on the dev machine.)*
 - Distribution: GitHub Releases, self-contained single-file exe (~60–80 MB), built by GitHub
   Actions. Unsigned initially (SmartScreen warning accepted; free OSS signing such as
   SignPath Foundation is a possible later step).
