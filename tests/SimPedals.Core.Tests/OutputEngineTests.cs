@@ -389,6 +389,82 @@ public sealed class OutputEngineTests
     }
 
     [Fact]
+    public void Release_WritesSafeValues_AndRelinquishesEveryDevice()
+    {
+        var curve = ResponseCurve.Create([new(0, 0.1), new(1, 1)]);
+        var engine = new OutputEngine(_input, _vjoy);
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, new AxisTuning(0, 1000, curve), V1X), (A, Ay, Range1000, V2X)));
+        _input.RaiseSample(A, Ax, 800);
+        _vjoy.Clear();
+
+        engine.Release();
+
+        Assert.Equal(0.1, _vjoy.Last(V1X)!.Value, 12);
+        Assert.Equal(0.0, _vjoy.Last(V2X));
+        Assert.Equal([1u, 2u], _vjoy.RelinquishCalls.Order());
+        Assert.Empty(engine.CurrentSafeValues);
+        var log = _vjoy.Log.ToList();
+        Assert.True(log.FindLastIndex(e => e.Target is not null) < log.FindIndex(e => e.Relinquished is not null));
+    }
+
+    [Fact]
+    public void Release_StopsFeedingSamples_UntilTheNextApply()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var profile = ProfileOf((A, Ax, Range1000, V1X));
+        engine.Apply(Global((A, true)), profile);
+        engine.Release();
+        _vjoy.Clear();
+
+        _input.RaiseSample(A, Ax, 500);
+        Assert.Empty(_vjoy.SetAxisCalls);
+
+        engine.Apply(Global((A, true)), profile);
+
+        Assert.Equal([1u], _vjoy.AcquireCalls); // acquired again, although the configuration is the same
+        Assert.Equal(0.5, _vjoy.Last(V1X)!.Value, 12);
+        Assert.Equal(0.0, engine.CurrentSafeValues[V1X]);
+        _input.RaiseSample(A, Ax, 700);
+        Assert.Equal(0.7, _vjoy.Last(V1X)!.Value, 12);
+    }
+
+    [Fact]
+    public void Release_ReportsFailures_AndContinues()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var errors = new List<Exception>();
+        engine.Error += errors.Add;
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X), (A, Ay, Range1000, V1Y)));
+        _vjoy.Clear();
+        _vjoy.RejectSetAxis.Add(V1X);
+        _vjoy.ThrowOnRelinquish.Add(1);
+
+        engine.Release();
+
+        Assert.Equal(0.0, _vjoy.Last(V1Y));
+        Assert.Equal(2, errors.Count);
+        _vjoy.Clear();
+        _vjoy.ThrowOnRelinquish.Clear();
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+        Assert.Equal([1u], _vjoy.AcquireCalls); // the device counts as released even though Relinquish threw
+    }
+
+    [Fact]
+    public void Release_AfterShutdown_DoesNothing()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+        engine.Shutdown();
+        _vjoy.Clear();
+
+        engine.Release();
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+
+        Assert.Empty(_vjoy.Log);
+        Assert.Empty(_vjoy.AcquireCalls);
+    }
+
+    [Fact]
     public async Task Stress_ShutdownMidStream_LeavesSafeValues_AndNothingAfterRelinquish()
     {
         var curve = ResponseCurve.Create([new(0, 0.1), new(1, 1)]);

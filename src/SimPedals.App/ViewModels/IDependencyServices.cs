@@ -21,8 +21,9 @@ public interface IDependencyServices
     Task<InstallOutcome> InstallAsync(PinnedInstaller installer, IProgress<double>? progress, CancellationToken ct);
 
     /// <summary>
-    /// Makes sure vJoy device 1 has all 8 axes (UAC when it has to change); on success resets the vJoy output cache and
-    /// re-applies the saved configuration to the engine. False when the configuration failed or was declined.
+    /// Makes sure vJoy device 1 has all 8 axes (UAC when it has to change). The engine releases its vJoy devices first
+    /// (vJoyConfig recreates them); on success the vJoy output cache is reset; in every case the saved configuration is
+    /// applied again, so the devices are acquired again. False when the configuration failed or was declined.
     /// </summary>
     Task<bool> ConfigureVJoyAsync();
 

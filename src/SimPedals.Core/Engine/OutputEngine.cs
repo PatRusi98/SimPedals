@@ -52,7 +52,7 @@ public sealed class OutputEngine : IDisposable
 
     /// <summary>
     /// Safe value of every vJoy target that is currently fed (from the latest applied configuration; targets on
-    /// devices that could not be acquired are left out). Empty before the first Apply and after <see cref="Shutdown"/>.
+    /// devices that could not be acquired are left out). Empty before the first Apply and after <see cref="Release"/> or <see cref="Shutdown"/>.
     /// An immutable snapshot; safe to read from any thread.
     /// </summary>
     public IReadOnlyDictionary<VJoyTarget, double> CurrentSafeValues => Volatile.Read(ref _safeValues);
@@ -85,6 +85,21 @@ public sealed class OutputEngine : IDisposable
     }
 
     /// <summary>
+    /// Sets every fed axis to its safe value and relinquishes all devices, but keeps running: nothing is fed until the
+    /// next <see cref="Apply"/>, which acquires every device again. Used before vJoy devices are reconfigured
+    /// (vJoyConfig recreates them). Failed calls are reported via <see cref="Error"/>. Ignored after <see cref="Shutdown"/>.
+    /// </summary>
+    public void Release()
+    {
+        List<Exception>? errors = null;
+        lock (_gate)
+        {
+            if (!_shutdown) ReleaseCore(ref errors);
+        }
+        RaiseErrors(errors);
+    }
+
+    /// <summary>
     /// Sets every fed axis to its safe value and relinquishes all devices, continuing past failed calls.
     /// Idempotent; later samples and Apply calls are ignored.
     /// </summary>
@@ -94,17 +109,7 @@ public sealed class OutputEngine : IDisposable
         lock (_gate)
         {
             if (_shutdown) return;
-
-            foreach (var route in _config.Routes.Values.DistinctBy(r => r.Target))
-            {
-                Write(route.Target, route.SafeValue, ref errors);
-            }
-            foreach (var deviceId in _acquired)
-            {
-                Call(() => _vjoy.Relinquish(deviceId), ref errors);
-            }
-            _acquired.Clear();
-            Volatile.Write(ref _safeValues, FrozenDictionary<VJoyTarget, double>.Empty);
+            ReleaseCore(ref errors);
             _shutdown = true; // set only after every axis and device was attempted
         }
         RaiseErrors(errors);
@@ -116,6 +121,22 @@ public sealed class OutputEngine : IDisposable
         _input.DeviceDisconnected -= OnDeviceDisconnected;
         _input.DeviceConnected -= OnDeviceConnected;
         Shutdown();
+    }
+
+    /// <summary>Safe value to every fed axis, relinquish every device (each attempted), then feed nothing. Caller holds the lock.</summary>
+    private void ReleaseCore(ref List<Exception>? errors)
+    {
+        foreach (var route in _config.Routes.Values.DistinctBy(r => r.Target))
+        {
+            Write(route.Target, route.SafeValue, ref errors);
+        }
+        foreach (var deviceId in _acquired)
+        {
+            Call(() => _vjoy.Relinquish(deviceId), ref errors);
+        }
+        _acquired.Clear();
+        Volatile.Write(ref _config, Snapshot.Empty);
+        Volatile.Write(ref _safeValues, FrozenDictionary<VJoyTarget, double>.Empty);
     }
 
     private void ApplyCore(Snapshot wanted, ref List<Exception>? errors)

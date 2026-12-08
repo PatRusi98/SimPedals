@@ -51,15 +51,33 @@ public sealed class DependencyServices : IDependencyServices
     public Task<InstallOutcome> InstallAsync(PinnedInstaller installer, IProgress<double>? progress, CancellationToken ct) =>
         _installer.InstallAsync(installer, progress, ct);
 
-    public async Task<bool> ConfigureVJoyAsync()
+    /// <summary>
+    /// Releases the engine's vJoy devices (safe values, relinquish) before <paramref name="configure"/> runs, because
+    /// vJoyConfig recreates them; on success calls <paramref name="resetCache"/>; in every case (also when
+    /// <paramref name="configure"/> throws) calls <paramref name="reapply"/>, which must apply the saved configuration so
+    /// the engine acquires the devices again.
+    /// </summary>
+    internal static async Task<bool> ReconfigureAsync(OutputEngine engine, Func<Task<bool>> configure, Action resetCache, Action reapply)
     {
-        if (!await VJoyConfigurator.EnsureAxesAsync(1, Enum.GetValues<VJoyAxis>()).ConfigureAwait(false)) return false;
-
-        // vJoy now has all axes: forget what the output cached about the old layout and feed the saved configuration again.
-        _liveVJoy?.ResetCache();
-        _engine.Apply(_session.SavedGlobal, _session.SavedProfile);
-        return true;
+        engine.Release();
+        try
+        {
+            bool configured = await configure().ConfigureAwait(false);
+            // vJoy now has the axes: forget what the output cached about the old layout.
+            if (configured) resetCache();
+            return configured;
+        }
+        finally
+        {
+            reapply();
+        }
     }
+
+    public Task<bool> ConfigureVJoyAsync() => ReconfigureAsync(
+        _engine,
+        () => VJoyConfigurator.EnsureAxesAsync(1, Enum.GetValues<VJoyAxis>()),
+        () => _liveVJoy?.ResetCache(),
+        () => _engine.Apply(_session.SavedGlobal, _session.SavedProfile));
 
     public string CreateReport(DeviceInfo device) => DeviceReport.ToJson(device, _input.GetDevicePath(device.Key) ?? "");
 
