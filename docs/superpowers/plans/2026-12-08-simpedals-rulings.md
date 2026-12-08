@@ -1,0 +1,87 @@
+# SimPedals — decisions made during implementation
+
+All controller rulings taken while executing the plan (in order), each with what it costs if wrong. Generated from the execution ledger on 2026-12-08.
+
+- Ruling: work on a feature branch in the main checkout instead of a separate worktree — single sequential implementer, nothing else edits this checkout — if wrong: switch to a worktree before next task, no rework.
+- Ruling R1: add `ImmutableList<string> HiddenByUs` to GlobalSettings in T4; change IDeviceHider (T6) to `HideResult ApplyHiddenSet(IReadOnlyCollection<string> previouslyHidden, IReadOnlyCollection<string> desired)` and `HideResult UnhideAll(IReadOnlyCollection<string> hiddenByUs)`; ConfigurationSession.Save stores `desired` into HiddenByUs only when result is Applied/Unchanged — spec 7.8 says only touch what SimPedals hid; Save lives in T6 — if wrong: small interface change in T9.
+- Ruling R2: add `string? LastInstanceId` to DeviceSettings (T4); session updates it whenever a device is seen — needed to hide/unhide devices that are unplugged at Save time — if wrong: one optional field.
+- Ruling R3: use xUnit v3 (`xunit.v3`) in all test projects from T1; use `Assert.SkipUnless`/`Assert.SkipWhen` and `[Fact(Explicit = true)]` instead of Xunit.SkippableFact — one consistent framework — if wrong: package swap.
+- Ruling R4: T11 defines `public enum DependencyStatus { NotInstalled, TooOld, Installed }` in SimPedals.App/ViewModels — trivial — if wrong: rename.
+- Ruling R5: T6 Sample_FeedsMappedAxis uses min 0, max 1000, raw 500 → SetAxis(vJoy1 Y, 0.5) — exact value — if wrong: none.
+- Ruling R6: keep global.json with Microsoft.Testing.Platform runner (xunit.v3 on SDK 10); test filter syntax is `--filter-class`/`--filter-method` — required by SDK — if wrong: revert to VSTest.
+- Ruling R7: accept SimPedals.slnx — SDK 10 default — none.
+- Ruling R8: accept NoWarn CS1668 in Directory.Build.props — dev-machine LIB env var noise only, CS1668 never signals a code defect — if wrong: remove one line.
+- Ruling R9 (on reviewer minor #4, plan-mandated Y forcing): WithPointMoved clamps the moved point's Y into [prev.Y, next.Y] instead of letting Create raise/snap other points; Create keeps forcing non-decreasing Y for loaded/constructed curves — spec 7.4 wants draggable points without side effects on other points — if wrong: one clamp line.
+- Ruling R10: accept .gitignore `Settings/` → `/Settings/` — unanchored rule hid src/**/Settings source files — none.
+- Ruling R11: keep the fixed Co-Authored-By trailer as given by the session's attribution rule regardless of subagent model — none.
+- Ruling R12: accept missing RED evidence for Task 4 (tests written after code) — cannot be recreated meaningfully; reviewer told to check tests for vacuity instead — if wrong: weak tests caught at final review.
+- Ruling R13: accept ProfileManager.Update(Profile) beyond brief — Task 6 ConfigurationSession.Save needs to persist edited profiles — none.
+- Ruling R14: promote reviewer minors #1 (null Tuning / null nested members → later NRE) and #4a (BackupCorrupt File.Move IOException escapes load) into the fix round — Review Focus #4 says corrupt/unreadable settings must never crash — if wrong: small extra code.
+- Ruling R15: unreadable settings (IO/access error on read) and corrupt files whose backup failed must raise a dedicated SettingsUnavailableException from SettingsStore; ProfileManager lets it propagate and writes nothing; the App (Task 11) shows an error with Retry/Exit — never overwrite user files we could not read or preserve — if wrong: users see an error dialog instead of defaults.
+- Ruling R16: LastInstanceId updates in Saved+Working in memory without dirty; persisted on next Save — bookkeeping, not user config — if wrong: hide set may use a stale id until next Save.
+- Task 6: implementer DONE_WITH_CONCERNS (0c17878). Rulings on concerns:
+- Ruling R17: accept concern 1 (Apply writes current values immediately), 2 (single lock around SetAxis, stale-snapshot samples dropped), 3 (failed Acquire → not fed, retry on next Apply), 6 (swallowed second HiddenByUs write, retried on next Save).
+- Ruling R18: concern 4 — engine must treat axes with AxisSettings.Hidden == true as unfed (safe value once, then ignored) — spec 7.2/7.3 hidden axes are not fed — fix before review.
+- Ruling R19: concern 5 — Save must not revert a name changed through ProfileManager.Rename: Save persists the working profile with Name = the manager's current name for that id, and refreshes Saved/Working Name; same for SwitchProfile reading fresh from the manager — fix before review.
+- Ruling R20: promote into fix round: minor 1 (on stale snapshot, re-route sample through current snapshot instead of dropping — removes GetRaw-before-Sample dependency), minor 2 (document IHidInput contracts: events never raised while holding a lock GetRaw takes; DeviceConnected before the device's samples), minor 3 (desired hide set change detection must compare against savedBefore's LastInstanceIds so a changed instance id gets re-hidden), minor 4 (Save when the profile was deleted → SaveResult(false) not exception), minor 5 (UpdateProfile rejects Name changes like Id changes), minor 8 (UnhideAll with empty HiddenByUs → Unchanged without calling hider) — all touch safety/UAC/user-visible behaviour, cheap — if wrong: small extra code.
+- Ruling R21: accept additions (GetDevicePath, GET_INPUT_REPORT at start, LogicalMax repair, swallowed+traced handler exceptions, unopenable devices retried each poll) — reviewer judges quality.
+- Ruling R22: exclude vJoy's own virtual devices (VID 0x1234, PID 0xBEAD) from HID enumeration — otherwise users can map SimPedals output back into itself — fix in Task 7 round 1.
+- Ruling R23: promote minor 5 (descriptor cache keeps transient fallbacks: bogus instance id handed to HidHide, location-less key) — don't cache a descriptor containing fallbacks; re-describe next poll — fix in round 1.
+- Ruling R24: document on HidInput that handlers must not block on the UI thread (use BeginInvoke) — fix in round 1; carry "BeginInvoke only" into Task 11/12 dispatch.
+- Ruling R25: vJoy is not installed on the dev machine and installing a driver needs the user's consent → Task 8 implements against the documented vJoyInterface API with hardware-gated tests that skip; the kill-behaviour check moves to final manual verification. Because the "stuck throttle on hard kill" anti-goal cannot be verified now, implement the watchdog (plan Task 8a) unconditionally in Task 8: engine publishes current safe values (event + snapshot), app persists them to Settings\runtime\safe-values.json on every Apply; `SimPedals.exe --watchdog <pid>` (wiring in Task 11) waits for the parent and, unless a clean-shutdown marker was written, acquires those vJoy devices and writes the safe values — if wrong: small unused component.
+- Ruling R26: promote minors 1 (fallback axis max 0x7FFF instead of 0x8000 — undershoot is safer than a rejected write), 2 (RunElevatedAsync / EnsureAxesAsync must not block the UI thread: Task.Run), 4 (runtime state files keyed by parent PID: safe-values.<pid>.json, clean-shutdown.<pid>; Reset deletes only own pid's files + stale files of dead pids) — safety/UX, cheap.
+- Ruling R27: IDeviceHider stays synchronous; HidHideCli blocks on the elevated process; NOTE for Task 11: call session.Save()/UnhideAll() off the UI thread (Task.Run) — avoids changing the Core interface — if wrong: UI freezes during UAC.
+- Ruling R28: GitHub publishes no asset digests for vJoy/HidHide releases and downloading installers needs the user's consent → Task 10 pins URLs (vJoy v2.2.2.0 vJoySetup_v2.2.2.0_Win10_Win11.exe 5302312 B; HidHide v1.5.230.0 HidHide_1.5.230_x64.exe 8078016 B) with EMPTY SHA-256 constants; an empty/unset hash makes InstallAsync return InstallOutcome.NotPinned without downloading; hashes filled in after the user allows the download at final verification — if wrong: one-line constant change.
+- Ruling R29: use a fixed installer file name `<Name>Setup.exe` (not derived from the Url) — removes file-name attack surface; hash pins content.
+- Ruling R30: DLL side-loading from a user-writable temp dir accepted and documented (same risk as running from Downloads) — mitigated by locking the exe; no admin-only dir.
+- Ruling R31: hardware tests that need a first value from an idle device must skip (Assert.Skip "device idle, no report") instead of fail when no report arrives within the timeout — goes into the final fix wave — if wrong: tests stay red on idle hardware only.
+- Ruling R32: fallback-settings banner on every start where UsedFallback is true — accepted; status tooltips and the settings-unavailable dialog sentence are status/error text, not helper text — accepted.
+- Ruling R33: IsMoving baseline approach (deviation >1 % from a baseline that resets on movement, glow held 300 ms) accepted — rejects jitter, which is the purpose — use monotonic GetTimestamp. Promote I4 (coalesce Rebuild posts with a pending flag) and I5 (read raw once per axis per tick) into the fix round — Task 13 curve drags fire session.Changed at event rate.
+- Ruling R34: promote minor 3 (extract a testable DragSession) and minor 6 (number-box revert must visibly restore text in the real TextBox — handle in code-behind after UpdateSource/LostFocus) into the fix round.
+- Ruling R35: accept CurveEditor Curve DP one-way + CommitCommand(CurveEdit(Token, Base, Curve)) instead of TwoWay — needed to carry the axis token/base check
+- Ruling R36: one app-wide operation gate owned by MainViewModel (e.g. `IDisposable? TryBeginOperation(string name)` + IsBusy) used by Save, Discard, SwitchProfile, profile ops, Exit, Unhide all, Install, Configure vJoy; all commands in both windows re-evaluate CanExecute on IsBusy change; Exit while busy waits/refuses with a message. Promote minor: catch unexpected exceptions in Install/Configure → failure message.
+- Ruling R37: naming DIView in README is fine — the rule meant no DIView binary or copied text. Promote cheap minors into the round: pinned tag pages for both links; `permissions: contents: read` in ci.yml; stamp version (-p:Version from tag) in release; use the pubxml (PublishProfile=win-x64) in workflows+README so DebugType=none applies; strip UTF-8 BOM from workflow files.
+- Ruling R38: tray icon asset (#8) deferred to a follow-up (needs artwork); New profile seeds Target/RawMin/RawMax from the active profile with a Linear curve.
+- Final: parked — spec 7.9a "running game may lose bindings" warning missing for Configure vJoy devices ≥2 — Ruling: minor, surfaced to user as follow-up.
+- Final: parked — stale vJoy banners after Configure; exception allocation per rejected sample; Save banner hides Apply-time write errors; job-object kill not documented; old exe path stays on HidHide allow-list — Ruling: minor/real, nothing builds on them; follow-ups.
+
+## Deferred / parked items (follow-ups)
+
+- Task 1: minor (deferred): Points returns live array (cast+mutate breaks immutability) — use ReadOnly/ImmutableArray
+- Task 1: minor (deferred): NaN/non-finite not rejected in Create; Evaluate(NaN) returns NaN
+- Task 1: minor (deferred): MinGap 0.01 enforced by mutators but not by Create
+- Task 1: minor (deferred): Core.csproj duplicates Nullable/ImplicitUsings from Directory.Build.props
+- Task 1: minor (deferred): cosmetic — missing blank line in ResponseCurveTests, trailing blank line in ResponseCurve.cs
+- Task 2: minor (deferred): inverted-extremes test only asserts InRange; no ToVJoy ±Infinity / extreme-bounds test
+- Task 2: minor (deferred): AxisTuning accepts null Curve → NRE in Apply; revisit with Task 4 JSON loading (carried into Task 4 dispatch)
+- Task 3: implementer DONE (fa73840). minor (deferred): commit trailer says Haiku 5.5 instead of the fixed Opus 5.5 trailer — cosmetic, leave history as is
+- Task 3: minor (deferred): no test for AssignKeys(null) throwing; one-line brief tests style
+- Task 4: minor (deferred): ResponseCurveConverter.Read untested/likely wrong when used standalone
+- Task 4: minor (deferred): missing rawMin/rawMax silently 0; orphan .tmp on failed write; fallback CreateDirectory unguarded
+- Task 4: minor (deferred): test gaps — Delete vs reload, Update, Get unknown id, Duplicate checks only curve
+- Task 4: minor (deferred): Delete/SetDefaultCore persist before in-memory state consistent
+- Task 4: minor (deferred): SetDefaultCore assigns _defaultId before persisting; empty-profiles branch saves profile before default pointer (self-heals)
+- minor (deferred, repo-wide): mixed LF/CRLF — add .gitattributes (`* text=auto eol=lf` or crlf) in Task 15
+- Task 5: minor (deferred): profile-key "|" parsing duplicated outside Profile.AxisKey; SlotAt uncapped beyond 16 vJoy devices; no idempotency test
+- Task 6: minor (deferred): ConfigurationSession not IDisposable (never unsubscribes); profile key split duplicated in Snapshot.Build
+- Task 6: minor (deferred): throwing GetRaw in Apply skips write for that axis (fallback to safe value would be safer)
+- Task 6: minor (deferred): Error event can fire at sample rate — UI (Task 11) must throttle/coalesce
+- Task 6: minor (deferred): after UnhideAll, next Save that changes desired set re-hides everything — state in UI
+- Task 7: minor (deferred): Sample-handler assert swallowed in test; Dispose timing assert 1000ms vs ~100ms; concurrent Dispose returns early; non-range caps with ReportCount>1 dropped; nits (BOMs, unused NativeMethods entry, WaitAny array alloc, _stop/_wake leak on hot-plug-thread Dispose)
+- Task 8: minor (deferred): watchdog PID-reuse window; Applied fires after feeding (kill-in-between gap); AxisExists fallback true makes EnsureAxes no-op; failed range lookups uncached; doc/test polish; vJoyConfig path not signature-checked
+- Task 8: minor (deferred): EnsureAxesAsync never disposes its VJoyOutput; watchdog killed by "End process tree" (consider detached spawn in Task 11)
+- Task 9: minor (deferred): TryCreate throws on null/empty appPath; GetResult on UI sync context (App must call off UI thread); test gaps for 2+ trailing backslashes and unhide-only; appPath not validated early; quoted InstallLocation
+- Task 10: minor (deferred): streaming oversize branch untested; mid-stream cancel test; manifest test completeness; injected client downgrade check; ExpectedSize<=0 validation; runner not given ct
+- Task 10: minor (deferred): DisposeAsync throwing in finally skips cleanup; BeforeVerify test hook in production code; TryDelete silent failures
+- Task 11: minor (deferred): watchdog still a normal child process (End process tree kills it)
+- Task 11: minor (deferred, SHOULD FIX in final wave): watchdog re-resolves settings dir via new SettingsStore (probe writes; may pick other folder) → pass store.Directory: `--watchdog <pid> "<dir>"`
+- Task 11: minor (deferred): OnExit not exception-safe; tray Exit fire-and-forget; tray re-entrancy during modal dialogs; exit after Save with Declined hide loses banner; profile menu rebuilt N+1 times; keyboard switch only via tray; tray tooltip format hard-coded; slnx BOM
+- Task 12: minor (deferred): Caption string.Format on sub-percent jitter; editing disabled mid-edit drops text; possible edit loss on Move reorder; Strings.Designer ordering
+- Task 12: minor (deferred): OutputEngine.PreviewOutput now unused by the app (dead code?)
+- Task 13: minor (deferred): swap occupancy ignores UseInGames/stale targets; TargetIndex hides unknown target; tautological SetMin assertion; OnRender evaluates curve 129× per live change
+- Task 14: minor (deferred): report file name length cap; ExportReport narrow catch; modal prompt inside ComboBox setter; OpenManualPage non-pinned rejection test
+- Task 14: minor (deferred): initial dependency probe outside gate may overwrite newer post-install state; cosmetic empty block; unused IsWorking
+- Task 15: minor (deferred): release not restricted to tags on main; rc tags not prerelease; no workflow_dispatch/concurrency
+- Task 15: minor (deferred): README wording "2.1.9 or newer" vs pinned link; ref_name interpolated directly into pwsh (use env:)
+- Final: parked — spec 7.9a "running game may lose bindings" warning missing for Configure vJoy devices ≥2 — Ruling: minor, surfaced to user as follow-up.
+- Final: parked — stale vJoy banners after Configure; exception allocation per rejected sample; Save banner hides Apply-time write errors; job-object kill not documented; old exe path stays on HidHide allow-list — Ruling: minor/real, nothing builds on them; follow-ups.
