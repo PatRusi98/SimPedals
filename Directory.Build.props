@@ -1,0 +1,10 @@
+﻿<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Machine-specific LIB env var may point to missing dirs -->
+    <NoWarn>$(NoWarn);CS1668</NoWarn>
+  </PropertyGroup>
+</Project>
+
