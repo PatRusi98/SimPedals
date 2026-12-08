@@ -14,7 +14,7 @@ public sealed class NullVJoyOutput : IVJoyOutput
 
     public bool Acquire(uint deviceId) => false;
 
-    public void SetAxis(VJoyTarget target, double output) { }
+    public bool SetAxis(VJoyTarget target, double output) => false;
 
     public void Relinquish(uint deviceId) { }
 }

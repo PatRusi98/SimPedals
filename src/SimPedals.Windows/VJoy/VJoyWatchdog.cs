@@ -33,8 +33,8 @@ public static class VJoyWatchdog
 
     /// <summary>
     /// Every device was acquired, but the driver rejected (or the output failed) at least one write; the other values
-    /// were still written and every device relinquished. Rejections are detected through
-    /// <see cref="VJoyOutput.TrySetAxis"/>; for another <see cref="IVJoyOutput"/> only exceptions count.
+    /// were still written and every device relinquished. A write counts as rejected when
+    /// <see cref="IVJoyOutput.SetAxis"/> returns false or throws.
     /// </summary>
     public const int ExitWritesRejected = 3;
 
@@ -119,15 +119,11 @@ public static class VJoyWatchdog
         while (ProcessLiveness.IsRunning(pid)) Thread.Sleep(poll);
     }
 
-    /// <summary>Writes one value; false if the driver rejected it (VJoyOutput) or the call threw.</summary>
+    /// <summary>Writes one value; false if the driver rejected it or the call threw.</summary>
     private static bool Write(IVJoyOutput vjoy, VJoyTarget target, double value)
     {
-        bool accepted = true;
-        return Try(() =>
-        {
-            if (vjoy is VJoyOutput output) accepted = output.TrySetAxis(target, value);
-            else vjoy.SetAxis(target, value);
-        }) && accepted;
+        bool accepted = false;
+        return Try(() => accepted = vjoy.SetAxis(target, value)) && accepted;
     }
 
     private static bool TryAcquire(IVJoyOutput vjoy, uint deviceId, TimeSpan poll)

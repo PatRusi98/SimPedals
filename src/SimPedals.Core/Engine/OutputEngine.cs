@@ -11,8 +11,9 @@ namespace SimPedals.Core.Engine;
 /// Every vJoy call happens under one lock, and a sample looks its route up in the current snapshot under
 /// that lock, so a safe-value write (disconnect, Apply, Shutdown) can never be overtaken by a live value
 /// computed for an older configuration.
-/// vJoy failures never stop the engine: each call is best effort, failures are reported via <see cref="Error"/>,
-/// and exceptions never escape into the <see cref="IHidInput"/> event raisers.
+/// vJoy failures never stop the engine: each call is best effort, failures (exceptions, and writes the driver rejected
+/// as <see cref="VJoyWriteRejectedException"/>) are reported via <see cref="Error"/>, and exceptions never escape into
+/// the <see cref="IHidInput"/> event raisers.
 /// If vJoy is not available the engine does nothing.
 /// </summary>
 public sealed class OutputEngine : IDisposable
@@ -96,7 +97,7 @@ public sealed class OutputEngine : IDisposable
 
             foreach (var route in _config.Routes.Values.DistinctBy(r => r.Target))
             {
-                Call(() => _vjoy.SetAxis(route.Target, route.SafeValue), ref errors);
+                Write(route.Target, route.SafeValue, ref errors);
             }
             foreach (var deviceId in _acquired)
             {
@@ -136,7 +137,7 @@ public sealed class OutputEngine : IDisposable
         var stillFed = next.Routes.Values.Select(r => r.Target).ToHashSet();
         foreach (var lost in old.Routes.Values.Where(r => !stillFed.Contains(r.Target)).DistinctBy(r => r.Target))
         {
-            Call(() => _vjoy.SetAxis(lost.Target, lost.SafeValue), ref errors);
+            Write(lost.Target, lost.SafeValue, ref errors);
         }
 
         foreach (var deviceId in _acquired.Where(id => !wanted.DeviceIds.Contains(id)).ToList())
@@ -147,16 +148,15 @@ public sealed class OutputEngine : IDisposable
 
         foreach (var ((deviceKey, axisKey), route) in next.Routes)
         {
-            Call(() =>
-            {
-                var raw = _disconnected.Contains(deviceKey) ? null : _input.GetRaw(deviceKey, axisKey);
-                _vjoy.SetAxis(route.Target, raw is { } value ? AxisTransform.Apply(value, route.Tuning) : route.SafeValue);
-            }, ref errors);
+            int? raw = null;
+            if (!_disconnected.Contains(deviceKey)) Call(() => raw = _input.GetRaw(deviceKey, axisKey), ref errors);
+            Write(route.Target, raw is { } value ? AxisTransform.Apply(value, route.Tuning) : route.SafeValue, ref errors);
         }
     }
 
     private void OnSample(AxisSample sample)
     {
+        List<Exception>? errors = null;
         try
         {
             lock (_gate)
@@ -164,13 +164,14 @@ public sealed class OutputEngine : IDisposable
                 if (_shutdown || _disconnected.Contains(sample.DeviceKey)) return;
                 var snapshot = Volatile.Read(ref _config);
                 if (!snapshot.Routes.TryGetValue((sample.DeviceKey, sample.AxisKey), out var route)) return;
-                _vjoy.SetAxis(route.Target, AxisTransform.Apply(sample.Raw, route.Tuning));
+                Write(route.Target, AxisTransform.Apply(sample.Raw, route.Tuning), ref errors);
             }
         }
         catch (Exception e)
         {
-            Report(e);
+            (errors ??= []).Add(e);
         }
+        RaiseErrors(errors);
     }
 
     private void OnDeviceDisconnected(string deviceKey)
@@ -185,7 +186,7 @@ public sealed class OutputEngine : IDisposable
                 {
                     foreach (var ((device, _), route) in _config.Routes)
                     {
-                        if (device == deviceKey) Call(() => _vjoy.SetAxis(route.Target, route.SafeValue), ref errors);
+                        if (device == deviceKey) Write(route.Target, route.SafeValue, ref errors);
                     }
                 }
             }
@@ -207,6 +208,14 @@ public sealed class OutputEngine : IDisposable
         {
             Report(e);
         }
+    }
+
+    /// <summary>One vJoy write; a thrown exception or a rejected value (false) is collected as an error.</summary>
+    private void Write(VJoyTarget target, double output, ref List<Exception>? errors)
+    {
+        bool accepted = true;
+        Call(() => accepted = _vjoy.SetAxis(target, output), ref errors);
+        if (!accepted) (errors ??= []).Add(new VJoyWriteRejectedException(target));
     }
 
     private static void Call(Action action, ref List<Exception>? errors)

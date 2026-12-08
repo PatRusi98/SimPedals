@@ -314,6 +314,81 @@ public sealed class OutputEngineTests
     }
 
     [Fact]
+    public void Shutdown_RejectedWrite_RaisesError_AndStillRelinquishes()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var errors = new List<Exception>();
+        engine.Error += errors.Add;
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X), (A, Ay, Range1000, V1Y)));
+        _vjoy.Clear();
+        _vjoy.RejectSetAxis.Add(V1X);
+
+        engine.Shutdown();
+
+        Assert.Equal(0.0, _vjoy.Last(V1Y));
+        Assert.Equal([1u], _vjoy.RelinquishCalls);
+        var error = Assert.IsType<VJoyWriteRejectedException>(Assert.Single(errors));
+        Assert.Equal(V1X, error.Target);
+    }
+
+    [Fact]
+    public void Disconnect_RejectedWrite_RaisesError()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var errors = new List<Exception>();
+        engine.Error += errors.Add;
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+        _vjoy.RejectSetAxis.Add(V1X);
+
+        _input.Disconnect(A);
+
+        Assert.IsType<VJoyWriteRejectedException>(Assert.Single(errors));
+    }
+
+    [Fact]
+    public void Apply_RejectedWrite_RaisesError()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var errors = new List<Exception>();
+        engine.Error += errors.Add;
+        _vjoy.RejectSetAxis.Add(V1Y);
+
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X), (A, Ay, Range1000, V1Y)));
+
+        Assert.Equal(V1Y, Assert.IsType<VJoyWriteRejectedException>(Assert.Single(errors)).Target);
+        Assert.Equal(0.0, _vjoy.Last(V1X)); // the other axis is still written
+    }
+
+    [Fact]
+    public void Apply_RejectedWriteOfAnAxisNoLongerFed_RaisesError()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var errors = new List<Exception>();
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X), (A, Ay, Range1000, V1Y)));
+        engine.Error += errors.Add;
+        _vjoy.RejectSetAxis.Add(V1Y);
+
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+
+        Assert.Equal(V1Y, Assert.IsType<VJoyWriteRejectedException>(Assert.Single(errors)).Target);
+    }
+
+    [Fact]
+    public void Sample_RejectedWrite_RaisesError_WithoutPropagatingToRaiser()
+    {
+        var engine = new OutputEngine(_input, _vjoy);
+        var errors = new List<Exception>();
+        engine.Error += errors.Add;
+        engine.Error += _ => throw new InvalidOperationException("faulty error handler");
+        engine.Apply(Global((A, true)), ProfileOf((A, Ax, Range1000, V1X)));
+        _vjoy.RejectSetAxis.Add(V1X);
+
+        _input.RaiseSample(A, Ax, 500);
+
+        Assert.Equal(V1X, Assert.IsType<VJoyWriteRejectedException>(Assert.Single(errors)).Target);
+    }
+
+    [Fact]
     public async Task Stress_ShutdownMidStream_LeavesSafeValues_AndNothingAfterRelinquish()
     {
         var curve = ResponseCurve.Create([new(0, 0.1), new(1, 1)]);

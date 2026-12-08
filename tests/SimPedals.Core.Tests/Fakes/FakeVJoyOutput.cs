@@ -15,6 +15,9 @@ public sealed class FakeVJoyOutput : IVJoyOutput
     /// <summary>Targets for which <see cref="SetAxis"/> throws (the call is not recorded).</summary>
     public HashSet<VJoyTarget> ThrowOnSetAxis { get; } = [];
 
+    /// <summary>Targets for which <see cref="SetAxis"/> returns false like a rejecting driver (the call is still recorded).</summary>
+    public HashSet<VJoyTarget> RejectSetAxis { get; } = [];
+
     /// <summary>Device ids for which <see cref="Relinquish"/> throws (the call is still recorded).</summary>
     public HashSet<uint> ThrowOnRelinquish { get; } = [];
 
@@ -31,11 +34,12 @@ public sealed class FakeVJoyOutput : IVJoyOutput
         return !FailAcquire.Contains(deviceId);
     }
 
-    public void SetAxis(VJoyTarget target, double output)
+    public bool SetAxis(VJoyTarget target, double output)
     {
         if (ThrowOnSetAxis.Contains(target)) throw new InvalidOperationException($"SetAxis failed for {target}.");
         SetAxisCalls.Enqueue((target, output));
         Log.Enqueue((target, output, null));
+        return !RejectSetAxis.Contains(target);
     }
 
     public void Relinquish(uint deviceId)

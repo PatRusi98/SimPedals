@@ -55,6 +55,18 @@ public sealed class ShutdownCoordinatorTests
     }
 
     [Fact]
+    public void Shutdown_WithRejectedWrite_DoesNotMarkCleanShutdown()
+    {
+        _vjoy.RejectSetAxis.Add(V1X); // the driver refuses the safe value: the watchdog must retry it
+        var coordinator = Create();
+
+        Assert.False(coordinator.Shutdown());
+
+        Assert.Equal(0, _marks);
+        Assert.Contains(1u, _vjoy.RelinquishCalls);
+    }
+
+    [Fact]
     public void Shutdown_IsIdempotent()
     {
         var coordinator = Create();

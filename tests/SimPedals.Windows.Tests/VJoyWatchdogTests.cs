@@ -128,6 +128,18 @@ public sealed class VJoyWatchdogTests : IDisposable
     }
 
     [Fact]
+    public void AnyOutputRejectingAWrite_ReturnsWritesRejected_AfterWritingTheRest()
+    {
+        SaveSafeValues(ParentPid, (new(1, VJoyAxis.X), 0.0), (new(1, VJoyAxis.Y), 0.0));
+        _vjoy.RejectSetAxis.Add(new(1, VJoyAxis.X));
+
+        int exit = VJoyWatchdog.Run(ParentPid, _dir, _vjoy, Poll);
+
+        Assert.Equal(VJoyWatchdog.ExitWritesRejected, exit);
+        Assert.Equal(["Acquire 1", "SetAxis 1 X 0", "SetAxis 1 Y 0", "Relinquish 1"], _vjoy.Calls);
+    }
+
+    [Fact]
     public void SetAxisThrows_ReturnsWritesRejected_AfterWritingTheRest()
     {
         SaveSafeValues(ParentPid, (new(1, VJoyAxis.X), 0.0), (new(1, VJoyAxis.Y), 0.0));

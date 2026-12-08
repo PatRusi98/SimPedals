@@ -11,8 +11,8 @@ internal delegate IVJoyApi? VJoyApiLoader(string dllPath, out string? error);
 
 /// <summary>
 /// <see cref="IVJoyOutput"/> over vJoyInterface.dll. No member throws: failures are reported through return values
-/// (<see cref="Acquire"/>, <see cref="TrySetAxis"/>, <see cref="AxisExists"/>) or only traced (<see cref="SetAxis"/>,
-/// <see cref="Relinquish"/>), and unexpected exceptions from the native layer are traced and treated as failures.
+/// (<see cref="Acquire"/>, <see cref="SetAxis"/> / <see cref="TrySetAxis"/>, <see cref="AxisExists"/>) or only traced
+/// (<see cref="Relinquish"/>), and unexpected exceptions from the native layer are traced and treated as failures.
 /// A write the driver rejects is traced once per failure streak of a target (not at sample rate).
 /// </summary>
 /// <remarks>
@@ -92,9 +92,10 @@ public sealed class VJoyOutput : IVJoyOutput
         _ => false,
     }, false);
 
-    public void SetAxis(VJoyTarget target, double output) => TrySetAxis(target, output);
+    /// <summary>Same as <see cref="TrySetAxis"/>: true if the driver accepted the value.</summary>
+    public bool SetAxis(VJoyTarget target, double output) => TrySetAxis(target, output);
 
-    /// <summary>Like <see cref="SetAxis"/>, but reports whether the driver accepted the value.</summary>
+    /// <summary>Writes the value; true if the driver accepted it (a rejection is traced once per failure streak).</summary>
     public bool TrySetAxis(VJoyTarget target, double output)
     {
         bool accepted;

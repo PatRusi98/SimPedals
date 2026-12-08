@@ -38,8 +38,11 @@ public interface IVJoyOutput
 
     bool Acquire(uint deviceId);
 
-    /// <summary>Writes an output in [0,1]; the implementation scales it via <c>AxisTransform.ToVJoy</c>.</summary>
-    void SetAxis(VJoyTarget target, double output);
+    /// <summary>
+    /// Writes an output in [0,1]; the implementation scales it via <c>AxisTransform.ToVJoy</c>.
+    /// Returns true if the driver accepted the value, false if it rejected it (or vJoy is unavailable).
+    /// </summary>
+    bool SetAxis(VJoyTarget target, double output);
 
     void Relinquish(uint deviceId);
 }

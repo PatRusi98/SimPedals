@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using SimPedals.Core.Engine;
 using SimPedals.Core.Model;
 using SimPedals.Core.Processing;
 using SimPedals.Windows.Tests.Fakes;
@@ -233,6 +234,17 @@ public class VJoyOutputTests
         _api.SetAxisResult = false;
 
         Assert.False(output.TrySetAxis(V1X, 0.5));
+    }
+
+    [Fact]
+    public void SetAxis_ReportsTheDriverResult()
+    {
+        IVJoyOutput output = new VJoyOutput(_api);
+        Assert.True(output.SetAxis(V1X, 0.5));
+
+        _api.SetAxisResult = false;
+
+        Assert.False(output.SetAxis(V1X, 0.5));
     }
 
     [Fact]
