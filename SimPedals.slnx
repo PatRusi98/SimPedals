@@ -1,8 +1,10 @@
-<Solution>
+﻿<Solution>
   <Folder Name="/src/">
     <Project Path="src/SimPedals.Core/SimPedals.Core.csproj" />
+    <Project Path="src/SimPedals.Windows/SimPedals.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SimPedals.Core.Tests/SimPedals.Core.Tests.csproj" />
+    <Project Path="tests/SimPedals.Windows.Tests/SimPedals.Windows.Tests.csproj" />
   </Folder>
 </Solution>
