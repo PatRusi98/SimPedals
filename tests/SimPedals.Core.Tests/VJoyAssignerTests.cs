@@ -191,6 +191,74 @@ public sealed class VJoyAssignerTests
     }
 
     [Fact]
+    public void AxesWithVJoyUsages_KeepTheirOwnAxis_RegardlessOfOrder()
+    {
+        // Fanatec CSL Pedals LCK report order: X, Y, Rx, Z.
+        var device = Device(Fanatec,
+            UsageAxis("X", 0x30), UsageAxis("Y", 0x31), UsageAxis("Rx", 0x33), UsageAxis("Z", 0x32));
+        var global = Global((Fanatec, Settings(useInGames: true)));
+
+        var result = VJoyAssigner.AssignMissing(ProfileOf(), global, [device]);
+
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.X), TargetOf(result, Fanatec, "X"));
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.Y), TargetOf(result, Fanatec, "Y"));
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.Z), TargetOf(result, Fanatec, "Z"));
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.Rx), TargetOf(result, Fanatec, "Rx"));
+    }
+
+    [Fact]
+    public void LaterAxisKeepsItsOwnAxis_EarlierUnmatchedAxisTakesTheNextFreeSlot()
+    {
+        // A Simulation Controls accelerator has no vJoy counterpart; it must not take Z away from the clutch.
+        var device = Device(Fanatec, UsageAxis("Acc", 0xC4, usagePage: 0x02), UsageAxis("Z", 0x32), UsageAxis("X", 0x30));
+        var global = Global((Fanatec, Settings(useInGames: true)));
+
+        var result = VJoyAssigner.AssignMissing(ProfileOf(), global, [device]);
+
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.Z), TargetOf(result, Fanatec, "Z"));
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.X), TargetOf(result, Fanatec, "X"));
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.Y), TargetOf(result, Fanatec, "Acc"));
+    }
+
+    [Fact]
+    public void OwnAxisAlreadyClaimed_FallsBackToFirstFreeSlot()
+    {
+        var device = Device(Fanatec, UsageAxis("X", 0x30), UsageAxis("Z", 0x32));
+        var global = Global((Fanatec, Settings(useInGames: true)));
+        var profile = ProfileOf(
+            (Profile.AxisKey(Fanatec, "X"), Entry(new VJoyTarget(1, VJoyAxis.Z))));
+
+        var result = VJoyAssigner.AssignMissing(profile, global, [device]);
+
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.Z), TargetOf(result, Fanatec, "X"));
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.X), TargetOf(result, Fanatec, "Z"));
+    }
+
+    [Fact]
+    public void SameUsageOnTwoBoards_FirstConnectedKeepsTheAxis()
+    {
+        var devices = new[] { Device(Diy1, UsageAxis("Z", 0x32)), Device(Diy2, UsageAxis("Z", 0x32)) };
+        var global = Global((Diy1, Settings(useInGames: true)), (Diy2, Settings(useInGames: true)));
+
+        var result = VJoyAssigner.AssignMissing(ProfileOf(), global, devices);
+
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.Z), TargetOf(result, Diy1, "Z"));
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.X), TargetOf(result, Diy2, "Z"));
+    }
+
+    [Fact]
+    public void SliderAndDial_MapToSl0AndSl1()
+    {
+        var device = Device(Fanatec, UsageAxis("Dial", 0x37), UsageAxis("Slider", 0x36));
+        var global = Global((Fanatec, Settings(useInGames: true)));
+
+        var result = VJoyAssigner.AssignMissing(ProfileOf(), global, [device]);
+
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.Sl0), TargetOf(result, Fanatec, "Slider"));
+        Assert.Equal(new VJoyTarget(1, VJoyAxis.Sl1), TargetOf(result, Fanatec, "Dial"));
+    }
+
+    [Fact]
     public void RequiredVJoyDevices_IsZeroForEmptyProfile()
     {
         Assert.Equal(0, VJoyAssigner.RequiredVJoyDevices(ProfileOf()));
@@ -198,6 +266,9 @@ public sealed class VJoyAssignerTests
 
     private static AxisInfo Axis(string key, int logicalMin = 0, int logicalMax = 1023) =>
         new(key, 0x01, 0x30, key, logicalMin, logicalMax);
+
+    private static AxisInfo UsageAxis(string key, ushort usage, ushort usagePage = 0x01) =>
+        new(key, usagePage, usage, key, 0, 1023);
 
     private static DeviceInfo Device(string key, params AxisInfo[] axes) =>
         new(key, $"HID\\{key}", 0x1234, 0x5678, $"Device {key}", null, $"loc-{key}", axes);

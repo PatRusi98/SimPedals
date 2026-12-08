@@ -6,8 +6,7 @@ namespace SimPedals.Windows.VJoy;
 /// <summary>Configures vJoy devices by running vJoyConfig.exe elevated (one UAC prompt).</summary>
 /// <remarks>
 /// Command line: <c>vJoyConfig.exe &lt;id&gt; -f -a x y z rx ry rz sl0 sl1</c> (<c>-f</c> recreates the device with
-/// exactly the listed axes). This syntax is from the vJoy 2.x documentation and still has to be verified against
-/// the installed vJoy version. Buttons and POV hats of the device are not preserved; SimPedals only feeds axes.
+/// exactly the listed axes). The syntax was verified against the help output of vJoyConfig from vJoy 2.2.2.0. Buttons and POV hats of the device are not preserved; SimPedals only feeds axes.
 /// </remarks>
 public static class VJoyConfigurator
 {

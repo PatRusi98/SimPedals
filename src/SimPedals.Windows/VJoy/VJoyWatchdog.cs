@@ -18,8 +18,9 @@ namespace SimPedals.Windows.VJoy;
 /// <c>VJoyWatchdog.Run(pid, settingsDirectory, VJoyOutput.TryCreate(out _) ?? unavailable-output)</c> and exits
 /// with the returned code. The watchdog does not touch vJoy until the parent has exited.</para>
 /// <para>Limitation: a user can still end the watchdog process itself.</para>
-/// <para>Whether vJoy releases a killed process's devices and keeps or resets their values is not verified yet
-/// (vJoy was not installed on the development machine); acquiring is therefore retried for a while.</para>
+/// <para>Verified with vJoy 2.2.2.0 (2026-12-08): after the app was hard-killed, the watchdog acquired the device and
+/// wrote the safe values at once. What vJoy itself does with a killed feeder's values was not isolated; acquiring
+/// is still retried for a while in case the driver releases the device late.</para>
 /// </remarks>
 public static class VJoyWatchdog
 {

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using SimPedals.Core.Model;
 using SimPedals.Core.Processing;
 using SimPedals.Core.Settings;
@@ -9,12 +10,15 @@ namespace SimPedals.Core.Mapping;
 /// </summary>
 public static class VJoyAssigner
 {
+    private const ushort GenericDesktopPage = 0x01;
     private static readonly int AxesPerVJoyDevice = Enum.GetValues<VJoyAxis>().Length;
 
     /// <summary>
     /// Returns a copy of <paramref name="profile"/> where every non-hidden axis of every connected device with
-    /// "Use in games" on has a vJoy target. Existing targets are kept; free slots are filled in order
-    /// (vJoy device 1 X..Sl1, then device 2, ...). Targets of axes that are not fed are cleared.
+    /// "Use in games" on has a vJoy target. Existing targets are kept. A new target is the same axis on vJoy device 1
+    /// when the input is a Generic Desktop axis vJoy has (X..Rz, Slider → Sl0, Dial → Sl1) and that slot is free,
+    /// so a clutch on Z stays on Z (WinMM, used by older games, does not expose every vJoy axis). The remaining axes
+    /// fill the free slots in order (vJoy device 1 X..Sl1, then device 2, ...). Targets of axes that are not fed are cleared.
     /// Entries of devices that are not connected are left untouched and their targets stay reserved.
     /// </summary>
     public static Profile AssignMissing(Profile profile, GlobalSettings global, IReadOnlyList<DeviceInfo> connected)
@@ -71,24 +75,34 @@ public static class VJoyAssigner
             }
         }
 
-        int nextSlot = 0;
-        foreach (var (key, axis) in fed)
-        {
-            if (axes.TryGetValue(key, out var existing) && existing.Target is not null)
-            {
-                continue;
-            }
+        var unassigned = fed.Where(f => !(axes.TryGetValue(f.Key, out var existing) && existing.Target is not null)).ToList();
 
+        // First pass: every axis that has a vJoy counterpart takes it when free, before any axis is placed in order,
+        // so an earlier axis without a counterpart cannot take a later axis's own slot.
+        var leftOver = new List<(string Key, AxisInfo Axis)>();
+        foreach (var (key, axis) in unassigned)
+        {
+            if (SameAxis(axis) is { } own && claimed.Add(own))
+            {
+                SetTarget(axes, key, axis, own);
+            }
+            else
+            {
+                leftOver.Add((key, axis));
+            }
+        }
+
+        // Second pass: the rest fill the free slots in order.
+        int nextSlot = 0;
+        foreach (var (key, axis) in leftOver)
+        {
             var target = SlotAt(nextSlot++);
             while (claimed.Contains(target))
             {
                 target = SlotAt(nextSlot++);
             }
             claimed.Add(target);
-
-            axes[key] = existing is null
-                ? new AxisProfileEntry(new AxisTuning(axis.LogicalMin, axis.LogicalMax, ResponseCurve.Linear), target)
-                : existing with { Target = target };
+            SetTarget(axes, key, axis, target);
         }
 
         return profile with { Axes = axes.ToImmutable() };
@@ -126,6 +140,20 @@ public static class VJoyAssigner
         }
         return null;
     }
+
+    private static void SetTarget(ImmutableDictionary<string, AxisProfileEntry>.Builder axes, string key, AxisInfo axis, VJoyTarget target) =>
+        axes[key] = axes.TryGetValue(key, out var existing)
+            ? existing with { Target = target }
+            : new AxisProfileEntry(new AxisTuning(axis.LogicalMin, axis.LogicalMax, ResponseCurve.Linear), target);
+
+    /// <summary>
+    /// The vJoy device 1 axis with the same HID usage (Generic Desktop X 0x30 … Rz 0x35, Slider 0x36 → Sl0,
+    /// Dial 0x37 → Sl1), or null when vJoy has no such axis.
+    /// </summary>
+    private static VJoyTarget? SameAxis(AxisInfo axis) =>
+        axis.UsagePage == GenericDesktopPage && axis.Usage is >= 0x30 and <= 0x37
+            ? new VJoyTarget(1, (VJoyAxis)(axis.Usage - 0x30))
+            : null;
 
     private static VJoyTarget SlotAt(int index) =>
         new((uint)(index / AxesPerVJoyDevice) + 1, (VJoyAxis)(index % AxesPerVJoyDevice));

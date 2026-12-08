@@ -8,8 +8,8 @@ namespace SimPedals.Windows.HidHide;
 /// <see cref="IDeviceHider"/> backed by HidHide's command line tool (<c>HidHideCLI.exe</c>), run elevated with one
 /// UAC prompt per change. Calls block until the CLI exits (call from a background thread). Only ids passed as
 /// previously hidden are ever unhidden, so entries the user made in HidHide are left alone.
-/// NOTE: the CLI syntax in <see cref="BuildApplyArguments"/> / <see cref="BuildUnhideArguments"/> is written from
-/// HidHide's documentation and has not been verified against an installed version.
+/// The CLI syntax in <see cref="BuildApplyArguments"/> / <see cref="BuildUnhideArguments"/> was verified against
+/// HidHide 1.5.230 (<c>HidHideCLI --help</c>, and an end-to-end hide/whitelist run on 2026-12-08).
 /// </summary>
 public sealed class HidHideCli : IDeviceHider
 {

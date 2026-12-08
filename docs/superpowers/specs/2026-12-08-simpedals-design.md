@@ -102,8 +102,10 @@ physical HID device ──(hid.dll, shared read)──► raw value
   devices. Devices with the switch off are only displayed (and tunable as a preview); they
   are never fed to vJoy and never hidden. Reason: only axes are forwarded, so a wheel or a
   handbrake with buttons would lose its buttons/FFB in games if it were taken over silently.
-- When the switch is turned on, each visible axis of that device is **auto-assigned** to the
-  next free vJoy axis (vJoy device 1 first, 8 axes per device, then device 2 …).
+- When the switch is turned on, each visible axis of that device is **auto-assigned**: to the
+  same vJoy axis on device 1 when it has one and that axis is free (a clutch on Z stays on Z;
+  WinMM does not expose every vJoy axis), otherwise to the next free vJoy axis (vJoy device 1
+  first, 8 axes per device, then device 2 …). *(amended by ruling R39)*
 - The user can change the target per axis in the editor header ("output vJoy 1 · Y ▾").
 - So three separate DIY boards can appear in the game as one vJoy device with X/Y/Z.
 
