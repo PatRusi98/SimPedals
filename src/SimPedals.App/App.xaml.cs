@@ -75,12 +75,13 @@ public partial class App : System.Windows.Application
         WatchdogMode.Start(exePath);
         _input.Start();
 
+        var dispatcher = new WpfUiDispatcher(Dispatcher);
         _vm = new MainViewModel(
             loaded.Session,
             loaded.Profiles,
             dialogs,
-            new WpfUiDispatcher(Dispatcher),
-            new DashboardViewModel(),
+            dispatcher,
+            new DashboardViewModel(loaded.Session, _input, _engine, dispatcher),
             DependencyStatuses.ForVJoy(vjoy is not null, vjoy?.IsAvailable == true, vjoy?.DriverVersion),
             DependencyStatuses.ForHidHide(hidHide is not null));
         if (loaded.Store.UsedFallback) _vm.ShowBanner(string.Format(Strings.SettingsFallbackNoticeFormat, loaded.Store.Directory));

@@ -37,7 +37,8 @@ public sealed class MainViewModelTests : IDisposable
     {
         _engine = new OutputEngine(_input, _vjoy);
         var session = new ConfigurationSession(_profiles, _store, _engine, hider ?? new FakeDeviceHider(), _input);
-        var vm = new MainViewModel(session, _profiles, _dialogs, new InlineDispatcher(), new DashboardViewModel(),
+        var dispatcher = new InlineDispatcher();
+        var vm = new MainViewModel(session, _profiles, _dialogs, dispatcher, new DashboardViewModel(session, _input, _engine, dispatcher, _time),
             DependencyStatus.Installed, DependencyStatus.NotInstalled, _time);
         return (vm, session);
     }
@@ -99,6 +100,7 @@ public sealed class MainViewModelTests : IDisposable
             Assert.True(hider.Entered.Wait(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken), "Save did not reach the hider.");
             Assert.True(vm.IsBusy);
             Assert.False(vm.SaveCommand.CanExecute(null));
+            Assert.False(vm.Dashboard.IsEditingEnabled);
         }
         finally
         {
@@ -109,6 +111,7 @@ public sealed class MainViewModelTests : IDisposable
         Assert.NotEqual(callingThread, hider.CallingThreadId);
         Assert.False(vm.IsBusy);
         Assert.True(vm.SaveCommand.CanExecute(null));
+        Assert.True(vm.Dashboard.IsEditingEnabled);
         Assert.False(vm.IsDirty);
     }
 

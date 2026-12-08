@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:res="clr-namespace:SimPedals.App.Resources"
         xmlns:vm="clr-namespace:SimPedals.App.ViewModels"
+        xmlns:views="clr-namespace:SimPedals.App.Views"
         Title="{x:Static res:Strings.AppName}"
         Width="1100" Height="720" MinWidth="720" MinHeight="460"
         WindowStartupLocation="CenterScreen"
@@ -38,9 +39,8 @@
             </Setter>
         </Style>
 
-        <!-- Dashboard placeholder: replaced by the dashboard view (Task 12). -->
         <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
-            <Grid />
+            <views:DashboardView />
         </DataTemplate>
     </Window.Resources>
 

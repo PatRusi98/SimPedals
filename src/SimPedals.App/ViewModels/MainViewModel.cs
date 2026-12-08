@@ -102,7 +102,9 @@ public sealed class MainViewModel : ObservableObject
         get => _isBusy;
         private set
         {
-            if (SetProperty(ref _isBusy, value)) NotifyCommands();
+            if (!SetProperty(ref _isBusy, value)) return;
+            Dashboard.IsEditingEnabled = !value;
+            NotifyCommands();
         }
     }
 

@@ -493,5 +493,34 @@ namespace SimPedals.App.Resources {
                 return ResourceManager.GetString("VJoyMissing", resourceCulture);
             }
         }
+        /// <summary>
+        ///   Looks up a localized string similar to ✎.
+        /// </summary>
+        public static string EditGlyph {
+            get {
+                return ResourceManager.GetString("EditGlyph", resourceCulture);
+            }
+        }
+        
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} · {1:0} %.
+        /// </summary>
+        public static string AxisCaptionFormat {
+            get {
+                return ResourceManager.GetString("AxisCaptionFormat", resourceCulture);
+            }
+        }
+        
+
+        /// <summary>
+        ///   Looks up a localized string similar to —.
+        /// </summary>
+        public static string NoVJoyAxis {
+            get {
+                return ResourceManager.GetString("NoVJoyAxis", resourceCulture);
+            }
+        }
+        
     }
 }

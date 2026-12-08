@@ -1,0 +1,137 @@
+<UserControl x:Class="SimPedals.App.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:res="clr-namespace:SimPedals.App.Resources"
+             xmlns:vm="clr-namespace:SimPedals.App.ViewModels"
+             xmlns:conv="clr-namespace:SimPedals.App.Views.Converters">
+
+    <UserControl.Resources>
+        <conv:PercentToHeightConverter x:Key="PercentToHeight" />
+
+        <!-- Small edit glyph button used next to device and axis names. -->
+        <Style x:Key="EditGlyphButton" TargetType="Button">
+            <Setter Property="Content" Value="{x:Static res:Strings.EditGlyph}" />
+            <Setter Property="Foreground" Value="#7D8590" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock x:Name="Glyph" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" Padding="3,0" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Glyph" Property="Foreground" Value="#E6E6E6" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Glyph" Property="Opacity" Value="0.35" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="InlineEditBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#14161A" />
+            <Setter Property="Foreground" Value="#E6E6E6" />
+            <Setter Property="BorderBrush" Value="#4DA3FF" />
+            <Setter Property="CaretBrush" Value="#E6E6E6" />
+            <Setter Property="Padding" Value="2,1" />
+        </Style>
+
+        <!-- One vertical bar -->
+        <DataTemplate DataType="{x:Type vm:AxisBarViewModel}">
+            <Border x:Name="Pedal" Width="84" Margin="3,0" Padding="4" CornerRadius="6" Background="Transparent"
+                    BorderThickness="2" BorderBrush="Transparent" Cursor="Hand">
+                <Border.InputBindings>
+                    <MouseBinding MouseAction="LeftClick" Command="{Binding SelectCommand}" />
+                </Border.InputBindings>
+                <StackPanel>
+                    <!-- 38 x 130 track; the fill grows from the bottom; orange ring while the axis moves. -->
+                    <Border x:Name="Track" Width="38" Height="130" Background="#23272E" CornerRadius="4"
+                            BorderThickness="2" BorderBrush="Transparent">
+                        <Border VerticalAlignment="Bottom" CornerRadius="3" Background="#4DA3FF"
+                                Height="{Binding Percent, Converter={StaticResource PercentToHeight}, ConverterParameter=126}" />
+                    </Border>
+
+                    <!-- Two lines are reserved for the name so that all boxes get the same height. -->
+                    <Grid Margin="0,6,0,0" Height="34">
+                        <TextBlock x:Name="NameText" Text="{Binding Name}" TextWrapping="Wrap" TextAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" MaxHeight="34" VerticalAlignment="Center" ToolTip="{Binding Name}" />
+                        <TextBox x:Name="NameEdit" Style="{StaticResource InlineEditBox}" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="Collapsed" VerticalAlignment="Center"
+                                 LostKeyboardFocus="OnEditLostFocus" IsVisibleChanged="OnEditVisibleChanged">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding CommitRenameCommand}" />
+                                <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                    </Grid>
+                    <Button Style="{StaticResource EditGlyphButton}" Command="{Binding RenameCommand}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding Caption}" Foreground="#7D8590" TextAlignment="Center" Margin="0,2,0,0" />
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                    <Setter TargetName="NameText" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="NameEdit" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Pedal" Property="BorderBrush" Value="#4DA3FF" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsMoving}" Value="True">
+                    <Setter TargetName="Track" Property="BorderBrush" Value="#FFB02E" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDimmed}" Value="True">
+                    <Setter TargetName="Pedal" Property="Opacity" Value="0.45" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- One box per device or group -->
+        <DataTemplate DataType="{x:Type vm:DeviceBoxViewModel}">
+            <Border Margin="0,0,12,0" Padding="8,6,8,8" BorderBrush="#2A2E36" BorderThickness="1" CornerRadius="6" Background="#1A1D22">
+                <DockPanel>
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6" Height="22">
+                        <StackPanel x:Name="TitleRow" Orientation="Horizontal">
+                            <TextBlock Text="{Binding Title}" Foreground="#9AA4B0" FontSize="12" VerticalAlignment="Center" />
+                            <Button Style="{StaticResource EditGlyphButton}" Command="{Binding RenameCommand}" Margin="6,0,0,0" />
+                        </StackPanel>
+                        <TextBox x:Name="TitleEdit" Style="{StaticResource InlineEditBox}" Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="Collapsed" VerticalAlignment="Center"
+                                 LostKeyboardFocus="OnEditLostFocus" IsVisibleChanged="OnEditVisibleChanged">
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Enter" Command="{Binding CommitRenameCommand}" />
+                                <KeyBinding Key="Escape" Command="{Binding CancelRenameCommand}" />
+                            </TextBox.InputBindings>
+                        </TextBox>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Axes}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </DockPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                    <Setter TargetName="TitleRow" Property="Visibility" Value="Collapsed" />
+                    <Setter TargetName="TitleEdit" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <!-- A horizontal StackPanel gives every box the height of the tallest one. -->
+    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Boxes}" Margin="0,0,0,6">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+        </ItemsControl>
+    </ScrollViewer>
+</UserControl>

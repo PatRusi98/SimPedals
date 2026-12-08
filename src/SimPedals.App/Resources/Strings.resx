@@ -161,4 +161,13 @@ Details: {0}</value>
   <data name="CrashMessageNoLog" xml:space="preserve">
     <value>SimPedals stopped because of an unexpected error. The vJoy outputs were reset.</value>
   </data>
+  <data name="EditGlyph" xml:space="preserve">
+    <value>✎</value>
+  </data>
+  <data name="AxisCaptionFormat" xml:space="preserve">
+    <value>{0} · {1:0} %</value>
+  </data>
+  <data name="NoVJoyAxis" xml:space="preserve">
+    <value>—</value>
+  </data>
 </root>
