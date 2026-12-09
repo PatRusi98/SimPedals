@@ -7,7 +7,7 @@ using SimPedals.Core.Processing;
 namespace SimPedals.App.Controls;
 
 /// <summary>
-/// Draws and edits a <see cref="ResponseCurve"/>: 4×4 grid, dashed diagonal reference, the curve, its control points
+/// Draws and edits a <see cref="ResponseCurve"/>: 10×10 grid, dashed diagonal reference, the curve, its control points
 /// and the live point (ring at <see cref="LiveX"/>, <see cref="LiveY"/> with a vertical dotted line; hidden when NaN).
 /// Points can be dragged; a double-click on empty space adds a point, on a point removes it (not the endpoints).
 /// </summary>
@@ -22,6 +22,7 @@ public sealed class CurveEditor : FrameworkElement
 {
     private const double Inset = 6;
     private const int Segments = 128;
+    private const int GridDivisions = 10;
 
     private static readonly Brush BackgroundBrush = Frozen(new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1A)));
     private static readonly Pen GridPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(0x26, 0x2A, 0x31))), 1));
@@ -123,12 +124,23 @@ public sealed class CurveEditor : FrameworkElement
         var plot = Plot;
         if (plot.Width <= 0 || plot.Height <= 0) return;
 
-        for (int i = 1; i < 4; i++)
+        // Most grid positions fall between device pixels; without guidelines those lines are anti-aliased over two
+        // pixels and look dimmer than the rest. The guidelines snap every line to whole device pixels (at any DPI).
+        var xs = new double[GridDivisions - 1];
+        var ys = new double[GridDivisions - 1];
+        var guidelines = new GuidelineSet();
+        double half = GridPen.Thickness / 2;
+        for (int i = 1; i < GridDivisions; i++)
         {
-            double x = plot.Left + plot.Width * i / 4, y = plot.Top + plot.Height * i / 4;
-            dc.DrawLine(GridPen, new Point(x, 0), new Point(x, size.Height));
-            dc.DrawLine(GridPen, new Point(0, y), new Point(size.Width, y));
+            xs[i - 1] = plot.Left + plot.Width * i / GridDivisions;
+            ys[i - 1] = plot.Top + plot.Height * i / GridDivisions;
+            guidelines.GuidelinesX.Add(xs[i - 1] + half);
+            guidelines.GuidelinesY.Add(ys[i - 1] + half);
         }
+        dc.PushGuidelineSet(guidelines);
+        foreach (var x in xs) dc.DrawLine(GridPen, new Point(x, 0), new Point(x, size.Height));
+        foreach (var y in ys) dc.DrawLine(GridPen, new Point(0, y), new Point(size.Width, y));
+        dc.Pop();
         dc.DrawLine(DiagonalPen, new Point(plot.Left, plot.Bottom), new Point(plot.Right, plot.Top));
 
         var curve = Shown;
