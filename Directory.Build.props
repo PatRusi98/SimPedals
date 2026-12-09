@@ -8,7 +8,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <!-- Release builds override Version from the git tag (see .github/workflows/release.yml). -->
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Product>SimPedals</Product>
     <Authors>PatRusi98</Authors>
     <Company>PatRusi98</Company>
