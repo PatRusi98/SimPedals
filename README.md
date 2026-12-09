@@ -4,13 +4,11 @@
 [![Release](https://img.shields.io/github/v/release/PatRusi98/SimPedals?include_prereleases)](https://github.com/PatRusi98/SimPedals/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A portable Windows app that makes sim-racing pedals fully tunable in games. Think of it as a better DIView: it shows the raw values of every HID game controller axis live, lets you set raw min/max and a response curve per axis, lets you rename devices and axes, and tells identical DIY boards apart by the USB port they are plugged into.
-
-SimPedals is not affiliated with Logitech or the DIView tool.
+A portable Windows app that makes sim-racing pedals fully tunable in games. It shows the raw values of every HID game controller axis live, lets you set raw min/max and a response curve per axis, lets you rename devices and axes, and tells identical DIY boards apart by the USB port they are plugged into.
 
 ## Why
 
-DIView-style tools show raw pedal values, but whatever you tune there never reaches the game. SimPedals applies your tuning and passes the result on through a virtual controller, so games see the pedals exactly as you configured them. It is built with the DIY sim-racing community in mind, where each pedal is often its own board (for example three Arduino Pro Micros with the same USB VID/PID) and "which one is which?" is a real question.
+Tools that only show raw pedal values leave your tuning behind: whatever you set there never reaches the game. SimPedals applies your tuning and passes the result on through a virtual controller, so games see the pedals exactly as you configured them. It is built with the DIY sim-racing community in mind, where each pedal is often its own board (for example three Arduino Pro Micros with the same USB VID/PID) and "which one is which?" is a real question.
 
 ## How it works
 
